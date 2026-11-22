@@ -48,7 +48,7 @@ class CommandeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Commande
         fields = ['id', 'actionneur', 'utilisateur', 'etat_demande', 'date']
-        read_only_fields = fields
+        read_only_fields = ['id', 'utilisateur', 'date']
 
 class PatientSerializer(SerializerValide):
     class Meta:

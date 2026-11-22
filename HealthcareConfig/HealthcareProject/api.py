@@ -53,9 +53,13 @@ class MesureViewSet(mixins.CreateModelMixin, mixins.ListModelMixin,
     serializer_class = MesureSerializer
 
 
-class CommandeViewSet(viewsets.ReadOnlyModelViewSet):
+class CommandeViewSet(viewsets.ModelViewSet):
     queryset = Commande.objects.select_related('actionneur', 'utilisateur').all()
     serializer_class = CommandeSerializer
+
+    def perform_create(self, serializer):
+        serializer.save(utilisateur=self.request.user)
+
 
 class PatientViewSet(HealthcareViewSet):
     queryset =Patient.objects.all()

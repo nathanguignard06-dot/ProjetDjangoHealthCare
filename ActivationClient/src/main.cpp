@@ -194,12 +194,11 @@ void loop()
       JsonDocument docPOST;
 
       docPOST["actionneur"] = 1;
-      docPOST["utilisateur"]   = 2;
 
       if(heartRate > 100 && temperature > 38.0 || heartRate < 60 && temperature > 38.0)
       {
         playMelody(criticalAlarm, criticalDurations, 4);
-        
+
         state = true;
       }
       else if(temperature > 38.0)
