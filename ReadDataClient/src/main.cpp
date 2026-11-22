@@ -114,7 +114,6 @@ void updateHeartRate()
 
 void sendToDjango(String jsonPayload)
 {
-    WiFiClient client;
     HTTPClient http;
 
     Serial.println("[HTTP] Connecting to Django...");
@@ -160,7 +159,7 @@ void setup()
 
     int timeout = 0;
 
-    while (WiFi.status() != WL_CONNECTED)
+    while(WiFi.status() != WL_CONNECTED)
     {
         delay(500);
         Serial.print(".");
