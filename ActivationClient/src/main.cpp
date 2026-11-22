@@ -23,6 +23,9 @@ unsigned long previousMillis = 0;
 float heartRate = 0;
 float temperature = 0;
 
+bool state = false;
+bool previousState = false;
+
 /*--- DECLARATIONS ---*/
 WiFiClient client;
 
@@ -187,24 +190,44 @@ void loop()
 
     if (WiFi.status() == WL_CONNECTED)
     {
-
       GetFromDjango();
+      JsonDocument docPOST;
 
-      if(heartRate > 110 || heartRate < 60)
+      docPOST["actionneur"] = 1;
+      docPOST["utilisateur"]   = 2;
+
+      if(heartRate > 100 && temperature > 38.0 || heartRate < 60 && temperature > 38.0)
       {
-        playMelody(heartAlarm, heartDurations, 2);
+        playMelody(criticalAlarm, criticalDurations, 4);
+        
+        state = true;
       }
       else if(temperature > 38.0)
       {
         playMelody(temperatureAlarm, temperatureDurations, 3);
+
+        state = true;
       }
-      else if(heartRate > 100 && temperature > 38.0 || heartRate < 60 && temperature > 38.0)
+      else if(heartRate > 110 || heartRate < 60)
       {
-        playMelody(criticalAlarm, criticalDurations, 4);
+        playMelody(heartAlarm, heartDurations, 2);
+
+        state = true;
       }
       else
       {
-        return;
+        state = false;
+      }
+
+      docPOST["etat_demande"] = state;
+      String jsonPayload;
+
+      if(state != previousState)
+      {
+        serializeJson(docPOST, jsonPayload);
+        sendToDjango(jsonPayload);
+
+        previousState = state;
       }
     }
   }

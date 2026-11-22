@@ -26,6 +26,7 @@ DEBUG = True
 
 ALLOWED_HOSTS = [
     "192.168.20.131",
+    "192.168.2.89",
     "127.0.0.1",
     "localhost"
 ]
