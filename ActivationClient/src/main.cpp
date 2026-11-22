@@ -5,23 +5,38 @@
 #include "speaker_alert.h"
 #include "secrets.h"      //not used for speaker test
 
+#define PIN_SPEAKER 25
+
+void playMelody(int melody[], int durations[], int length)
+{
+  for (int i = 0; i < length; i++)
+  {
+    int noteDuration = 800 / durations[i];
+
+    tone(PIN_SPEAKER, melody[i], noteDuration);
+
+    delay(noteDuration * 1.3);
+
+    noTone(PIN_SPEAKER);
+  }
+}
+
 void setup()
 {
-  for (int thisNote = 0; thisNote < 98; thisNote++  ) 
-  {
-    int noteDuration = 800/noteDurations[thisNote];
-    
-    tone(8, melody[thisNote],noteDuration);
-    
-    int pauseBetweenNotes = noteDuration * 1.30;
-    delay(pauseBetweenNotes);
-    
-    // stop the tone playing:
-    noTone(8);
-  }
+  
 }
 
 void loop()
 {
-  //not needed for this test (no repeating)
+  playMelody(heartAlarm, heartDurations, 2);
+
+  delay(2000);
+
+  playMelody(temperatureAlarm, temperatureDurations, 3);
+
+  delay(2000);
+
+  playMelody(criticalAlarm, criticalDurations, 4);
+
+  delay(2000);
 }
