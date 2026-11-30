@@ -1,35 +1,48 @@
-#include <Arduino.h>
-#include <WiFi.h>
-#include <HTTPClient.h>
-#include <ArduinoJson.h>
-#include "speaker_alert.h"
-#include "secrets.h"
+#include "include_all.h"
 
+/*--- DEFINITIONS ---*/
 #define PIN_SPEAKER 25
-
-/*--- WIFI CREDENTIALS ---*/
-const char* ssid = SSID;
-const char* pass = PASS;
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define SERIAL_BAUD 115200
 
 /*--- DJANGO API ---*/
-const char* apiUrlGET = API_GET;
-const char* apiUrlPOST = API_POST;
-const char* token = DJANGO_TOKEN;
-
-/*--- GLOBAL VARIABLES ---*/
-const unsigned long interval = 10000;
-unsigned long previousMillis = 0;
-
-float heartRate = 0;
-float temperature = 0;
-
-bool state = false;
-bool previousState = false;
+const char* apiUrlGETValues  = API_GET_VALUES;
+const char* apiUrlGETPatient = API_GET_PATIENT;
+const char* apiUrlPOST       = API_POST;
+const char* token            = DJANGO_TOKEN;
 
 /*--- DECLARATIONS ---*/
 WiFiClient client;
+Adafruit_SSD1306 screen(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
+Oled oled(screen);
+InitHardware esp32(PIN_SPEAKER, screen, SERIAL_BAUD);
+WiFiConnect wifi(SSID, oled);
+
+/*--- GLOBAL VARIABLES ---*/
+bool applicationStarted      = false;
+const unsigned long interval = 10000;
+unsigned long previousMillis = 0;
+
+float heartRate   = 0;
+float temperature = 0;
+
+bool state         = false;
+bool previousState = false;
 
 /*--- FUNCTIONS ---*/
+
+//application initializer
+void startApplication()
+{
+  Serial.println("[SYSTEM] Starting application...");
+
+  esp32.begin();
+
+  applicationStarted = true;
+
+  Serial.println("[SYSTEM] Application started!");
+}
 
 //alarm playing function
 void playMelody(int melody[], int durations[], int length)
@@ -46,6 +59,7 @@ void playMelody(int melody[], int durations[], int length)
   }
 }
 
+//sending to django server
 void sendToDjango(String jsonPayload)
 {
   HTTPClient http;
@@ -85,6 +99,7 @@ void sendToDjango(String jsonPayload)
   }
 }
 
+//get info from django server
 void GetFromDjango()
 {
   HTTPClient http;
@@ -155,78 +170,82 @@ void GetFromDjango()
 
 void setup()
 {
-  Serial.begin(115200);
-  while(!Serial) {}
-
-  WiFi.begin(ssid, pass);
-
-  int timeout = 0;
-
-  while(WiFi.status() != WL_CONNECTED)
+  if(wifi.begin())
   {
-    delay(500);
-    Serial.print(".");
+    Serial.println("[SYSTEM] WiFi ready!");
 
-    timeout++;
-
-    if(timeout > 20)
-    {
-      Serial.println("\n[ERROR] WiFi timeout!");
-      ESP.restart();
-    }
+    //starting application
+    startApplication();
   }
-
-  Serial.println("\n[WIFI] Connected!");
-  Serial.println(WiFi.localIP());
 }
 
 void loop()
 {
-  long unsigned timer = millis();
-
-  if(timer - previousMillis >= interval)
+  if(!applicationStarted)
   {
-    previousMillis = timer;
+    wifi.handleClient();
 
-    if (WiFi.status() == WL_CONNECTED)
+    //check if the user successfully configured WiFi
+    if (wifi.isConnected())
     {
-      GetFromDjango();
-      JsonDocument docPOST;
+      oled.clearScreen();
+      oled.screenSettings(1, 0, 10);
+      Serial.println("[SYSTEM] WiFi configured!");
+      oled.print("[SYSTEM] WiFi configured!");
 
-      docPOST["actionneur"] = 1;
-
-      if(heartRate > 100 && temperature > 38.0 || heartRate < 60 && temperature > 38.0)
+      //starting application
+      startApplication();
+    }
+  }
+  if(applicationStarted)
+  {
+    oled.clearScreen();
+    long unsigned timer = millis();
+  
+    if(timer - previousMillis >= interval)
+    {
+      previousMillis = timer;
+  
+      if (WiFi.status() == WL_CONNECTED)
       {
-        playMelody(criticalAlarm, criticalDurations, 4);
-
-        state = true;
-      }
-      else if(temperature > 38.0)
-      {
-        playMelody(temperatureAlarm, temperatureDurations, 3);
-
-        state = true;
-      }
-      else if(heartRate > 110 || heartRate < 60)
-      {
-        playMelody(heartAlarm, heartDurations, 2);
-
-        state = true;
-      }
-      else
-      {
-        state = false;
-      }
-
-      docPOST["etat_demande"] = state;
-      String jsonPayload;
-
-      if(state != previousState)
-      {
-        serializeJson(docPOST, jsonPayload);
-        sendToDjango(jsonPayload);
-
-        previousState = state;
+        GetFromDjango();
+        JsonDocument docPOST;
+  
+        docPOST["actionneur"] = 1;
+  
+        if(heartRate > 100 && temperature > 26.0 || heartRate < 60 && temperature > 38.0)
+        {
+          playMelody(criticalAlarm, criticalDurations, 4);
+  
+          state = true;
+        }
+        else if(temperature > 26.0)
+        {
+          playMelody(temperatureAlarm, temperatureDurations, 3);
+  
+          state = true;
+        }
+        else if(heartRate > 110 || heartRate < 60)
+        {
+          playMelody(heartAlarm, heartDurations, 2);
+  
+          state = true;
+        }
+        else
+        {
+          state = false;
+        }
+  
+        docPOST["etat_demande"] = state;
+        String jsonPayload;
+  
+        if(state != previousState)
+        {
+          serializeJson(docPOST, jsonPayload);
+          sendToDjango(jsonPayload);
+  
+          previousState = state;
+        }
       }
     }
   }

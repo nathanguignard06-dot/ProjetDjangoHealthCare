@@ -3,18 +3,24 @@ from rest_framework.viewsets import ReadOnlyModelViewSet
 from rest_framework.response import Response
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
+from django.contrib.auth.models import User
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.exceptions import ValidationError, PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models.deletion import ProtectedError
+from django.db.models import Count
+from django.db import transaction
 from django.http import Http404
 
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_POST
 
-from .forms import ObjetForm, CapteurForm, ActionneurForm, MesureForm, PatientForm
-from .models import Objet, Capteur, Actionneur, Mesure, Commande, Patient
+from .forms import ObjetForm, CapteurForm, ActionneurForm, MesureForm, PatientForm, MedecinCreationForm
+from .models import Objet, Capteur, Actionneur, Mesure, Commande, Patient, Medecin
 from .services import commander
+
+def admin_required(user):
+    return user.is_authenticated and user.is_superuser
 
 CATALOGUE = {
     'objets': (Objet, ObjetForm, 'Objets intelligents'),
@@ -23,114 +29,350 @@ CATALOGUE = {
     'patients': (Patient, PatientForm, 'Patients'),
 }
 
+
+def donnees_accessibles(model, utilisateur):
+    """
+    Retourne uniquement les données accessibles à l'utilisateur.
+    Un superutilisateur peut tout consulter.
+    Un médecin ne voit que les données de ses patients.
+    """
+
+    if utilisateur.is_superuser:
+        return model.objects.all()
+
+    filtres = {
+        Patient: {
+            'medecin__utilisateur': utilisateur
+        },
+        Objet: {
+            'patient__medecin__utilisateur': utilisateur
+        },
+        Capteur: {
+            'objet__patient__medecin__utilisateur': utilisateur
+        },
+        Actionneur: {
+            'objet__patient__medecin__utilisateur': utilisateur
+        },
+        Mesure: {
+            'capteur__objet__patient__medecin__utilisateur': utilisateur
+        },
+        Commande: {
+            'actionneur__objet__patient__medecin__utilisateur': utilisateur
+        },
+    }
+
+    filtre = filtres.get(model)
+
+    if filtre is None:
+        return model.objects.none()
+
+    return model.objects.filter(**filtre)
+
+
+def securiser_formulaire(form, utilisateur):
+    if isinstance(form, ObjetForm):
+        form.fields['patient'].queryset = donnees_accessibles(
+            Patient, utilisateur
+        )
+
+    elif isinstance(form, (CapteurForm, ActionneurForm)):
+        form.fields['objet'].queryset = donnees_accessibles(
+            Objet, utilisateur
+        )
+
+    elif isinstance(form, MesureForm):
+        form.fields['capteur'].queryset = donnees_accessibles(
+            Capteur, utilisateur
+        )
+
+    return form
+
+
 def configuration(type_element):
     if type_element not in CATALOGUE:
         raise Http404('Type inconnu')
     return CATALOGUE[type_element]
 
+
 @login_required
 def tableau(request):
+    capteurs = donnees_accessibles(Capteur, request.user).select_related(
+        'objet__patient'
+    )
+
     lignes = []
-    for capteur in Capteur.objects.select_related('objet__patient'):
-        derniere = capteur.mesures.first()
+
+    for capteur in capteurs:
+        derniere = donnees_accessibles(Mesure, request.user).filter(
+            capteur=capteur
+        ).first()
+
         lignes.append({
-            'capteur': capteur, 'mesure': derniere,
+            'capteur': capteur,
+            'mesure': derniere,
             'alerte': derniere is not None and derniere.valeur > capteur.seuil_alerte,
         })
+
     return render(request, 'HealthcareProject/tableau.html', {
-        'nb_patients': Patient.objects.count(),
-        'nb_objets': Objet.objects.count(),
-        'nb_capteurs': Capteur.objects.count(),
-        'nb_actionneurs': Actionneur.objects.count(),
+        'nb_patients': donnees_accessibles(Patient, request.user).count(),
+        'nb_objets': donnees_accessibles(Objet, request.user).count(),
+        'nb_capteurs': capteurs.count(),
+        'nb_actionneurs': donnees_accessibles(Actionneur, request.user).count(),
         'lignes': lignes,
     })
+
+
 
 @login_required
 def liste(request, type_element):
     model, form, titre = configuration(type_element)
+
     q = request.GET.get('q', '').strip()
-    elements = model.objects.filter(nom__icontains=q)
+
+    elements = donnees_accessibles(model, request.user).filter(
+        nom__icontains=q
+    )
+
     page = Paginator(elements, 10).get_page(request.GET.get('page'))
+
     return render(request, 'HealthcareProject/liste.html', {
-        'page': page, 'titre': titre, 'type_element': type_element, 'q': q,
+        'page': page,
+        'titre': titre,
+        'type_element': type_element,
+        'q': q,
     })
+
+
 
 @login_required
 def fiche(request, type_element, pk):
     model, form, titre = configuration(type_element)
-    element = get_object_or_404(model, pk=pk)
+
+    element = get_object_or_404(
+        donnees_accessibles(model, request.user),
+        pk=pk
+    )
+
     return render(request, 'HealthcareProject/fiche.html', {
-        'element': element, 'type_element': type_element,
+        'element': element,
+        'type_element': type_element,
     })
+
+
 
 @login_required
 def editer(request, type_element, pk=None):
     model, form_class, titre = configuration(type_element)
-    element = get_object_or_404(model, pk=pk) if pk is not None else None
-    form = form_class(request.POST if request.method == 'POST' else None, instance=element)
+
+    element = None
+    if pk is not None:
+        element = get_object_or_404(
+            donnees_accessibles(model, request.user),
+            pk=pk
+        )
+
+    kwargs = {'instance': element}
+
+    if form_class is PatientForm:
+        kwargs['user'] = request.user
+
+    form = form_class(
+        request.POST if request.method == 'POST' else None,
+        **kwargs
+    )
+
+    securiser_formulaire(form, request.user)
+
     if request.method == 'POST' and form.is_valid():
-        element = form.save()
-        messages.success(request, 'Enregistrement réussi.')
-        return redirect('fiche', type_element=type_element, pk=element.pk)
+
+        if form_class is PatientForm:
+            patient = form.save(commit=False)
+
+            if request.user.is_superuser:
+                if not patient.medecin_id:
+                    form.add_error(
+                        'medecin',
+                        'Veuillez sélectionner un médecin.'
+                    )
+                else:
+                    patient.save()
+            else:
+                medecin = getattr(request.user, 'medecin', None)
+
+                if medecin is None:
+                    raise PermissionDenied(
+                        "Aucun profil médecin associé à ce compte."
+                    )
+
+                patient.medecin = medecin
+                patient.save()
+
+            if form.errors:
+                pass
+            else:
+                messages.success(request, 'Patient enregistré avec succès.')
+                return redirect(
+                    'fiche',
+                    type_element=type_element,
+                    pk=patient.pk
+                )
+
+        else:
+            element = form.save()
+            messages.success(request, 'Enregistrement réussi.')
+            return redirect(
+                'fiche',
+                type_element=type_element,
+                pk=element.pk
+            )
+
     return render(request, 'HealthcareProject/formulaire.html', {
-        'form': form, 'titre': ('Modifier : ' if element else 'Ajouter : ') + titre,
-        'retour': '/HealthcareProject/' + type_element + '/',
+        'form': form,
+        'titre': ('Modifier : ' if element else 'Ajouter : ') + titre,
+        'retour': '/HealthCare/' + type_element + '/',
     })
+
+
 
 @login_required
 def supprimer(request, type_element, pk):
     model, form, titre = configuration(type_element)
-    element = get_object_or_404(model, pk=pk)
+
+    element = get_object_or_404(
+        donnees_accessibles(model, request.user),
+        pk=pk
+    )
+
     if request.method == 'POST':
         try:
             element.delete()
         except ProtectedError:
-            messages.error(request, 'Suppression refusée : des éléments ou un historique dépendent de cette fiche.')
+            messages.error(
+                request,
+                'Suppression refusée : des éléments ou un historique dépendent de cette fiche.'
+            )
         else:
             messages.success(request, 'Fiche supprimée.')
             return redirect('liste', type_element=type_element)
+
     return render(request, 'HealthcareProject/supprimer.html', {
-        'element': element, 'type_element': type_element,
+        'element': element,
+        'type_element': type_element,
     })
+
+
 
 @login_required
 def mesures(request):
-    form = MesureForm(request.POST if request.method == 'POST' else None)
+    form = MesureForm(
+        request.POST if request.method == 'POST' else None
+    )
+
+    securiser_formulaire(form, request.user)
+
     if request.method == 'POST' and form.is_valid():
         form.save()
         messages.success(request, 'Mesure ajoutée.')
         return redirect('mesures')
-    mesures_qs = Mesure.objects.select_related('capteur', 'capteur__objet')
+
+    mesures_qs = donnees_accessibles(
+        Mesure, request.user
+    ).select_related('capteur', 'capteur__objet')
+
     capteur_id = request.GET.get('capteur', '')
+
     if capteur_id:
-        capteur = get_object_or_404(Capteur, pk=capteur_id) if capteur_id.isdigit() else None
-        if capteur is None:
-            raise Http404('Capteur invalide')
+        capteur = get_object_or_404(
+            donnees_accessibles(Capteur, request.user),
+            pk=capteur_id
+        )
         mesures_qs = mesures_qs.filter(capteur=capteur)
+
     return render(request, 'HealthcareProject/mesures.html', {
-        'form': form, 'page': Paginator(mesures_qs, 20).get_page(request.GET.get('page')),
-        'capteurs': Capteur.objects.all(), 'filtre': capteur_id,
+        'form': form,
+        'page': Paginator(
+            mesures_qs, 20
+        ).get_page(request.GET.get('page')),
+        'capteurs': donnees_accessibles(Capteur, request.user),
+        'filtre': capteur_id,
     })
+
+
 
 @login_required
 @require_POST
 def commande(request, pk):
-    get_object_or_404(Actionneur, pk=pk)
+    actionneur = get_object_or_404(
+        donnees_accessibles(Actionneur, request.user),
+        pk=pk
+    )
+
     valeur = request.POST.get('etat')
+
     if valeur not in ('on', 'off'):
         messages.error(request, 'Choisir Marche ou Arrêt.')
     else:
         try:
-            commander(pk, request.user, valeur == 'on')
+            commander(
+                actionneur.pk,
+                request.user,
+                valeur == 'on'
+            )
         except ValidationError as erreur:
             messages.error(request, ' '.join(erreur.messages))
         else:
-            messages.success(request, 'État simulé enregistré. Aucun matériel réel commandé.')
-    return redirect('fiche', type_element='actionneurs', pk=pk)
+            messages.success(
+                request,
+                'État simulé enregistré. Aucun matériel réel commandé.'
+            )
+
+    return redirect(
+        'fiche',
+        type_element='actionneurs',
+        pk=actionneur.pk
+    )
+
+
 
 @login_required
 def journal(request):
-    commandes = Commande.objects.select_related('actionneur', 'utilisateur')
+    commandes = donnees_accessibles(
+        Commande, request.user
+    ).select_related('actionneur', 'utilisateur')
+
     return render(request, 'HealthcareProject/journal.html', {
-        'page': Paginator(commandes, 20).get_page(request.GET.get('page')),
+        'page': Paginator(
+            commandes, 20
+        ).get_page(request.GET.get('page')),
     })
+
+
+@user_passes_test(admin_required, login_url='/comptes/login/')
+def gestion_medecins(request):
+
+    medecins = Medecin.objects.select_related('utilisateur').annotate(nombre_patients=Count('patient'))
+
+    return render(request, 'HealthcareProject/gestion_medecins.html', {'medecins': medecins, 'total_medecins': medecins.count(),})
+
+@user_passes_test(admin_required, login_url='/comptes/login/')
+def creer_medecin(request):
+
+    if request.method == 'POST':
+        form = MedecinCreationForm(request.POST)
+
+        if form.is_valid():
+
+            with transaction.atomic():
+
+                user = User.objects.create_user(username=form.cleaned_data['username'], password=form.cleaned_data['password'])
+
+                Medecin.objects.create(utilisateur=user, nom=form.cleaned_data['nom'])
+
+            messages.success(request, 'Le compte du médecin a été créé avec succès.')
+
+            return redirect('gestion_medecins')
+
+    else:
+        form = MedecinCreationForm()
+
+    return render(request, 'HealthcareProject/creer_medecin.html', {'form': form})

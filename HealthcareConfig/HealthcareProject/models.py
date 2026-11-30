@@ -1,19 +1,30 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
+
+class Medecin(models.Model):
+    utilisateur = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='medecin',null=True, blank=True)
+    nom = models.CharField(max_length=100)
+
+    class Meta:
+        ordering = ['nom']
+
+    def __str__(self):
+        return self.nom
+
 
 class Patient(models.Model):
     nom = models.CharField(max_length=100, unique=False)
+    medecin = models.ForeignKey(Medecin, on_delete=models.PROTECT, related_name='patient')
     agePatient = models.IntegerField()
     numTelephone = models.CharField(max_length=20)
     descriptionPatient = models.TextField(blank=True)
 
     class Meta:
-            ordering = ['nom']
+        ordering = ['nom']
 
     def __str__(self):
-            return self.nom
+        return self.nom
 
 class Objet(models.Model):
     patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name='objets')

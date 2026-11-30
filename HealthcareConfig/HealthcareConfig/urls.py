@@ -31,4 +31,6 @@ urlpatterns = [
     path('HealthCare/<str:type_element>/<int:pk>/', views.fiche, name='fiche'),
     path('HealthCare/<str:type_element>/<int:pk>/modifier/', views.editer, name='modifier'),
     path('HealthCare/<str:type_element>/<int:pk>/supprimer/', views.supprimer, name='supprimer'),
+    path('gestion-medecins/', views.gestion_medecins, name='gestion_medecins'),
+    path('gestion-medecins/creer/', views.creer_medecin, name='creer_medecin'),
 ]
