@@ -13,13 +13,15 @@ bool Oled::begin()
     }
 
     Serial.println("[OLED] SSD1306 allocation successful");
+
+    startScreen();
     return true;
 }
 
 void Oled::startScreen()
 {
     clearScreen();
-    screenSettings(1, 0, 10);
+    screenSettings(1, 0, 16);
     print("Oled Ready!");
     displayScreen();
 }
@@ -46,12 +48,12 @@ void Oled::print(int value)
     oled.println(value);
 }
 
-void Oled::print(float value, int decimals = 2)
+void Oled::print(float value, int decimals)
 {
     oled.println(value, decimals);
 }
 
-void Oled::print(double value, int decimals = 2)
+void Oled::print(double value, int decimals)
 {
     oled.println(value, decimals);
 }

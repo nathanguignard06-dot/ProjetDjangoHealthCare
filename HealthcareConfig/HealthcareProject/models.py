@@ -3,11 +3,19 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 class Medecin(models.Model):
-    utilisateur = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='medecin',null=True, blank=True)
+    utilisateur = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='medecin', null=True, blank=True)
     nom = models.CharField(max_length=100)
+    patient_surveille = models.ForeignKey('Patient', on_delete=models.SET_NULL, null=True, blank=True, related_name='medecins_surveillance')
 
     class Meta:
         ordering = ['nom']
+
+    def clean(self):
+        super().clean()
+
+        if self.patient_surveille_id and self.pk:
+            if self.patient_surveille.medecin_id != self.pk:
+                raise ValidationError({'patient_surveille':'Ce patient ne appartient pas à ce médecin.'})
 
     def __str__(self):
         return self.nom
@@ -40,11 +48,16 @@ class Objet(models.Model):
         return self.nom
 
 class Capteur(models.Model):
-    TYPES = [('heart', 'Rythme Cardiaque'), ('body_temp', 'Temperature du Corps')]
+    TYPES = [
+        ('heart', 'Rythme Cardiaque'),
+        ('body_temp', 'Temperature du Corps')
+    ]
+
     objet = models.ForeignKey(Objet, on_delete=models.PROTECT, related_name='capteurs')
     nom = models.CharField(max_length=80, unique=True)
     type_mesure = models.CharField(max_length=20, choices=TYPES)
     seuil_alerte = models.DecimalField(max_digits=7, decimal_places=2)
+    seuil_critique = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
 
     class Meta:
         ordering = ['nom']
@@ -60,16 +73,28 @@ class Capteur(models.Model):
     def clean(self):
         if self.seuil_alerte is not None:
             bas, haut = self.bornes
+
             if not bas <= self.seuil_alerte <= haut:
                 raise ValidationError({'seuil_alerte': f'Choisir une valeur entre {bas} et {haut}.'})
+
+        if self.seuil_critique is not None:
+            bas, haut = self.bornes
+
+            if not bas <= self.seuil_critique <= haut:
+                raise ValidationError({'seuil_critique': f'Choisir une valeur entre {bas} et {haut}.'})
+
+            if self.seuil_critique <= self.seuil_alerte:
+                raise ValidationError({'seuil_critique': 'Le seuil critique doit être supérieur au seuil d\'alerte.'})
+
         if self.pk and self.mesures.exists():
             ancien = Capteur.objects.get(pk=self.pk)
+
             if ancien.type_mesure != self.type_mesure or ancien.objet_id != self.objet_id:
                 raise ValidationError('Avec un historique, le type et l\'objet du capteur sont fixes.')
 
     def __str__(self):
         return f'{self.nom} ({self.unite})'
-
+    
 class Actionneur(models.Model):
     objet = models.ForeignKey(Objet, on_delete=models.PROTECT, related_name='actionneurs')
     nom = models.CharField(max_length=80, unique=True)

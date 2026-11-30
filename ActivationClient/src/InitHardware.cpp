@@ -11,7 +11,6 @@ void InitHardware::begin()
         oled.begin();
     }
     
-    oled.startScreen();
     pinMode(SPEAKER_PIN, OUTPUT);
 }
 

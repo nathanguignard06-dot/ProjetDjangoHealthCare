@@ -17,11 +17,13 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path
 from HealthcareProject import views
+from HealthcareProject.api import MonitoringView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('comptes/', include('django.contrib.auth.urls')),
     path('api/', include('HealthcareProject.api_urls')),
+    path('api/monitoring/', MonitoringView.as_view(), name='monitoring'),
     path('', views.tableau, name='tableau'),
     path('mesures/', views.mesures, name='mesures'),
     path('journal/', views.journal, name='journal'),
