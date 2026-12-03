@@ -1,9 +1,92 @@
 {% extends 'base.html' %}
+
+{% block title %}
+    Confirmation de suppression | HealthCare
+{% endblock %}
+
 {% block contenu %}
-<h2>Supprimer {{ element.nom }} ?</h2>
-<p>La suppression est possible seulement si aucune autre fiche ni aucun historique ne dépend de cet élément.</p>
-<form method="post">{% csrf_token %}
-    <button>Confirmer la suppression</button>
-</form>
-<p><a href="{% url 'fiche' type_element element.pk %}">Annuler</a></p>
+
+<!-- RETURN TO RECORD -->
+<a href="{% url 'fiche' type_element element.pk %}" class="detail-back-link mb-3">
+    <i class="bi bi-arrow-left me-2"></i>Retour à la fiche
+</a>
+
+<!-- PAGE HEADING -->
+<div class="mb-4">
+    <h2 class="mb-1">Confirmation de suppression</h2>
+    <p class="text-secondary mb-0">Suppression définitive d'un élément de la plateforme.</p>
+</div>
+
+<!-- DELETE CONFIRMATION -->
+<div class="card form-page-card delete-confirmation-card">
+    <div class="card-header bg-white p-4">
+        <div class="d-flex align-items-center gap-3">
+            <div class="delete-confirmation-icon">
+                <i class="bi bi-trash3"></i>
+            </div>
+            <div>
+                <h3 class="mt-0 mb-1">Supprimer cet élément ?</h3>
+                <p class="text-secondary small mb-0">Cette action est irréversible.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="card-body p-4">
+        <!-- SELECTED RECORD -->
+        <div class="delete-record-panel mb-4">
+            <div class="detail-label mb-2">Élément sélectionné</div>
+            <h3 class="mt-0 mb-2">{{ element.nom }}</h3>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                {% if type_element == 'patients' %}
+                    <span class="sensor-type">
+                        <i class="bi bi-person me-1"></i>Patient
+                    </span>
+                {% elif type_element == 'objets' %}
+                    <span class="sensor-type">
+                        <i class="bi bi-cpu me-1"></i>Objet connecté
+                    </span>
+                {% elif type_element == 'capteurs' %}
+                    <span class="sensor-type">
+                        <i class="bi bi-broadcast me-1"></i>Capteur
+                    </span>
+                {% elif type_element == 'actionneurs' %}
+                    <span class="sensor-type">
+                        <i class="bi bi-bell me-1"></i>Actionneur
+                    </span>
+                {% endif %}
+
+                <span class="record-id">Identifiant #{{ element.pk }}</span>
+            </div>
+        </div>
+
+        <!-- DELETE WARNING -->
+        <div class="delete-warning">
+            <div class="d-flex align-items-start gap-3">
+                <i class="bi bi-exclamation-triangle fs-4"></i>
+                <div>
+                    <div class="fw-semibold mb-2">Attention</div>
+                    <p class="small mb-2">La suppression est possible seulement si aucune autre fiche ni aucun historique ne dépend de cet élément.</p>
+                    <p class="small mb-0">Une fois supprimées, les informations de cette fiche ne pourront pas être récupérées depuis la plateforme.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONFIRMATION ACTIONS -->
+    <div class="card-footer bg-white p-4">
+        <form method="post" class="m-0">
+            {% csrf_token %}
+            <div class="d-flex flex-wrap justify-content-end gap-2">
+                <a href="{% url 'fiche' type_element element.pk %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-x-lg me-2"></i>Annuler
+                </a>
+                <button type="submit" class="btn btn-danger">
+                    <i class="bi bi-trash3 me-2"></i>Confirmer la suppression
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 {% endblock %}

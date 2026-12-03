@@ -2,6 +2,8 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 from rest_framework.response import Response
 
+from django.utils import timezone
+from .services import MESURE_MAX_AGE_SECONDS
 from django.contrib import messages
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -17,7 +19,7 @@ from django.views.decorators.http import require_POST
 
 from .forms import ObjetForm, CapteurForm, ActionneurForm, MesureForm, PatientForm, MedecinCreationForm
 from .models import Objet, Capteur, Actionneur, Mesure, Commande, Patient, Medecin
-from .services import commander
+from .services import commander, get_monitoring_data
 
 def admin_required(user):
     return user.is_authenticated and user.is_superuser
@@ -96,43 +98,65 @@ def configuration(type_element):
 
 @login_required
 def tableau(request):
-    capteurs = donnees_accessibles(Capteur, request.user).select_related(
-        'objet__patient'
-    )
 
+    capteurs = donnees_accessibles(Capteur, request.user).select_related('objet__patient')
     lignes = []
+    maintenant = timezone.now()
 
     for capteur in capteurs:
-        derniere = donnees_accessibles(Mesure, request.user).filter(
-            capteur=capteur
-        ).first()
+        derniere = donnees_accessibles(Mesure, request.user).filter(capteur=capteur).first()
+        if not capteur.objet.actif:
+            etat = 'disabled'
 
-        lignes.append({
-            'capteur': capteur,
-            'mesure': derniere,
-            'alerte': derniere is not None and derniere.valeur > capteur.seuil_alerte,
-        })
+        elif derniere is None:
+            etat = 'pending'
 
-    return render(request, 'HealthcareProject/tableau.html', {
-        'nb_patients': donnees_accessibles(Patient, request.user).count(),
-        'nb_objets': donnees_accessibles(Objet, request.user).count(),
-        'nb_capteurs': capteurs.count(),
-        'nb_actionneurs': donnees_accessibles(Actionneur, request.user).count(),
-        'lignes': lignes,
-    })
+        else:
+            age_secondes = (maintenant - derniere.date).total_seconds()
+            if not 0 <= age_secondes <= MESURE_MAX_AGE_SECONDS:
+                etat = 'expired'
 
+            elif(capteur.seuil_critique is not None and derniere.valeur >= capteur.seuil_critique):
+                etat = 'critical'
 
+            elif derniere.valeur > capteur.seuil_alerte:
+                etat = 'warning'
+
+            else:
+                etat = 'normal'
+
+        lignes.append({'capteur': capteur, 'mesure': derniere, 'etat': etat})
+
+    patients = donnees_accessibles(Patient, request.user).order_by('nom')
+
+    return render(request, 'HealthcareProject/tableau.html',
+        {
+            'nb_patients': donnees_accessibles(Patient, request.user).count(),
+            'nb_objets': donnees_accessibles(Objet, request.user).count(),
+            'nb_capteurs': capteurs.count(),
+            'nb_actionneurs': donnees_accessibles(Actionneur, request.user).count(),
+            'patients': patients,
+            'lignes': lignes
+        }
+    )
 
 @login_required
 def liste(request, type_element):
     model, form, titre = configuration(type_element)
-
     q = request.GET.get('q', '').strip()
+    elements = donnees_accessibles(model, request.user)
+    total_elements = elements.count()
 
-    elements = donnees_accessibles(model, request.user).filter(
-        nom__icontains=q
-    )
+    if type_element == 'patients':
+        elements = elements.select_related('medecin')
 
+    elif type_element == 'objets':
+        elements = elements.select_related('patient')
+
+    elif type_element in ('capteurs', 'actionneurs'):
+        elements = elements.select_related('objet', 'objet__patient')
+
+    elements = elements.filter(nom__icontains=q).order_by('nom', 'pk')
     page = Paginator(elements, 10).get_page(request.GET.get('page'))
 
     return render(request, 'HealthcareProject/liste.html', {
@@ -140,9 +164,8 @@ def liste(request, type_element):
         'titre': titre,
         'type_element': type_element,
         'q': q,
+        'total_elements': total_elements
     })
-
-
 
 @login_required
 def fiche(request, type_element, pk):
@@ -349,10 +372,16 @@ def journal(request):
 
 @user_passes_test(admin_required, login_url='/comptes/login/')
 def gestion_medecins(request):
+    medecins = Medecin.objects.select_related('utilisateur').annotate(nombre_patients=Count('patient')).order_by('nom', 'pk')
+    total_medecins = medecins.count()
+    total_patients = Patient.objects.filter(medecin__isnull=False).count()
 
-    medecins = Medecin.objects.select_related('utilisateur').annotate(nombre_patients=Count('patient'))
+    return render(request, 'HealthcareProject/gestion_medecins.html', {
+        'medecins': medecins,
+        'total_medecins': total_medecins,
+        'total_patients': total_patients
+    })
 
-    return render(request, 'HealthcareProject/gestion_medecins.html', {'medecins': medecins, 'total_medecins': medecins.count(),})
 
 @user_passes_test(admin_required, login_url='/comptes/login/')
 def creer_medecin(request):
@@ -376,3 +405,45 @@ def creer_medecin(request):
         form = MedecinCreationForm()
 
     return render(request, 'HealthcareProject/creer_medecin.html', {'form': form})
+
+@login_required
+def surveillance(request):
+
+    # Retrieve the connected doctor's profile
+    medecin = getattr(request.user, 'medecin', None)
+
+    if medecin is None:
+        raise PermissionDenied("Aucun profil médecin associé à ce compte.")
+
+    # Retrieve only the doctor's patients
+    patients = Patient.objects.filter(medecin=medecin).order_by('nom')
+
+    # Handle patient selection
+    if request.method == 'POST':
+
+        patient_id = request.POST.get('patient_id')
+
+        try:
+            patient = patients.get(pk=patient_id)
+
+        except (Patient.DoesNotExist, ValueError, TypeError):
+            messages.error(request, 'Patient introuvable ou non autorisé.')
+
+        else:
+            medecin.patient_surveille = patient
+            medecin.save(update_fields=['patient_surveille'])
+            messages.success(request, f'Surveillance de {patient.nom} activée.')
+
+        return redirect('surveillance')
+
+    monitoring_data = get_monitoring_data(medecin)
+
+    return render(request, 'HealthcareProject/surveillance.html',
+        {
+            'medecin': medecin,
+            'patients': patients,
+            'patient_selectionne': medecin.patient_surveille,
+            'monitoring_patient': monitoring_data['monitoring_patient'],
+            'critical_alert': monitoring_data['critical_alert']
+        }
+    )

@@ -1,20 +1,416 @@
 {% extends 'base.html' %}
+
+{% block title %}
+    {{ titre }} | HealthCare
+{% endblock %}
+
 {% block contenu %}
-<h2>{{ titre }}</h2>
-<p><a href="{% url 'ajouter' type_element %}">Ajouter une fiche</a></p>
-<form method="get">
-    <label for="q">Rechercher dans les noms</label>
-    <input id="q" name="q" value="{{ q }}">
-    <button>Rechercher</button>
-</form>
-<ul>
-    {% for element in page %}
-        <li><a href="{% url 'fiche' type_element element.pk %}">{{ element.nom }}</a> — identifiant {{ element.pk }}</li>
-    {% empty %}
-        <li>Aucun résultat.</li>
-    {% endfor %}
-</ul>
-<p>Page {{ page.number }} sur {{ page.paginator.num_pages }}.
-{% if page.has_previous %}<a href="?q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">Précédente</a>{% endif %}
-{% if page.has_next %}<a href="?q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Suivante</a>{% endif %}</p>
+
+<!-- PAGE HEADING -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="mb-1">{{ titre }}</h2>
+        <p class="text-secondary mb-0">
+            {% if type_element == 'patients' %}
+                Gestion des patients enregistrés.
+            {% elif type_element == 'objets' %}
+                Gestion des dispositifs intelligents connectés.
+            {% elif type_element == 'capteurs' %}
+                Gestion des capteurs et de leurs seuils.
+            {% elif type_element == 'actionneurs' %}
+                Gestion des actionneurs enregistrés.
+            {% endif %}
+        </p>
+    </div>
+
+    <a href="{% url 'ajouter' type_element %}" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-2"></i>
+        {% if type_element == 'patients' %}
+            Ajouter un patient
+        {% elif type_element == 'objets' %}
+            Ajouter un objet
+        {% elif type_element == 'capteurs' %}
+            Ajouter un capteur
+        {% elif type_element == 'actionneurs' %}
+            Ajouter un actionneur
+        {% endif %}
+    </a>
+</div>
+
+<!-- RECORD COUNTER -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-4">
+        <div class="card stat-card h-100">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="stat-label">{{ titre }}</div>
+                        <div class="stat-value">{{ total_elements }}</div>
+                    </div>
+
+                    {% if type_element == 'patients' %}
+                        <div class="stat-icon stat-blue">
+                            <i class="bi bi-people"></i>
+                        </div>
+                    {% elif type_element == 'objets' %}
+                        <div class="stat-icon stat-purple">
+                            <i class="bi bi-cpu"></i>
+                        </div>
+                    {% elif type_element == 'capteurs' %}
+                        <div class="stat-icon stat-cyan">
+                            <i class="bi bi-activity"></i>
+                        </div>
+                    {% elif type_element == 'actionneurs' %}
+                        <div class="stat-icon stat-orange">
+                            <i class="bi bi-bell"></i>
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="stat-footer">
+                    Total des fiches enregistrées
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- RECORD LIST -->
+<div class="card management-card">
+    <div class="card-header bg-white p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h3 class="mt-0 mb-1">
+                    <i class="bi bi-list-ul text-primary me-2"></i>
+                    Liste des {{ titre|lower }}
+                </h3>
+                <p class="text-secondary small mb-0">
+                    {{ page.paginator.count }} résultat{{ page.paginator.count|pluralize }}
+                </p>
+            </div>
+
+            <!-- SEARCH FORM -->
+            <form method="get" class="management-search m-0">
+                <div class="input-group">
+                    <span class="input-group-text bg-white">
+                        <i class="bi bi-search text-secondary"></i>
+                    </span>
+
+                    <input type="search" id="q" name="q" value="{{ q }}" class="form-control" placeholder="Rechercher par nom..." aria-label="Rechercher par nom">
+
+                    <button type="submit" class="btn btn-primary m-0">
+                        Rechercher
+                    </button>
+
+                    {% if q %}
+                        <a href="{% url 'liste' type_element %}" class="btn btn-outline-secondary" title="Effacer la recherche" aria-label="Effacer la recherche">
+                            <i class="bi bi-x-lg"></i>
+                        </a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- SEARCH INFORMATION -->
+    {% if q %}
+        <div class="search-information">
+            <i class="bi bi-search me-2"></i>
+            Résultats de recherche pour :
+            <strong>{{ q }}</strong>
+        </div>
+    {% endif %}
+
+    <!-- RECORD TABLE -->
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 management-table">
+            <thead>
+                <tr>
+                    <th>Nom</th>
+
+                    {% if type_element == 'patients' %}
+                        <th>Âge</th>
+                        <th>Téléphone</th>
+                        {% if user.is_superuser %}
+                            <th>Médecin</th>
+                        {% endif %}
+
+                    {% elif type_element == 'objets' %}
+                        <th>Patient</th>
+                        <th>Emplacement</th>
+                        <th>État</th>
+
+                    {% elif type_element == 'capteurs' %}
+                        <th>Objet connecté</th>
+                        <th>Type de mesure</th>
+                        <th>Seuil d'alerte</th>
+                        <th>Seuil critique</th>
+
+                    {% elif type_element == 'actionneurs' %}
+                        <th>Objet connecté</th>
+                        <th>Type d'action</th>
+                        <th>État enregistré</th>
+                    {% endif %}
+
+                    <th>Identifiant</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for element in page %}
+                    <tr>
+                        <!-- RECORD NAME -->
+                        <td>
+                            <div class="d-flex align-items-center gap-3">
+                                {% if type_element == 'patients' %}
+                                    <div class="record-icon record-blue">
+                                        <i class="bi bi-person"></i>
+                                    </div>
+                                {% elif type_element == 'objets' %}
+                                    <div class="record-icon record-purple">
+                                        <i class="bi bi-cpu"></i>
+                                    </div>
+                                {% elif type_element == 'capteurs' %}
+                                    <div class="record-icon record-cyan">
+                                        <i class="bi bi-activity"></i>
+                                    </div>
+                                {% elif type_element == 'actionneurs' %}
+                                    <div class="record-icon record-orange">
+                                        <i class="bi bi-bell"></i>
+                                    </div>
+                                {% endif %}
+
+                                <a href="{% url 'fiche' type_element element.pk %}" class="record-name">
+                                    {{ element.nom }}
+                                </a>
+                            </div>
+                        </td>
+
+                        <!-- PATIENT INFORMATION -->
+                        {% if type_element == 'patients' %}
+                            <td>{{ element.agePatient }} ans</td>
+                            <td>
+                                <i class="bi bi-telephone text-secondary me-1"></i>
+                                {{ element.numTelephone|default:"—" }}
+                            </td>
+
+                            {% if user.is_superuser %}
+                                <td>{{ element.medecin.nom }}</td>
+                            {% endif %}
+
+                        <!-- CONNECTED DEVICE INFORMATION -->
+                        {% elif type_element == 'objets' %}
+                            <td>
+                                <a href="{% url 'fiche' 'patients' element.patient.pk %}">
+                                    {{ element.patient.nom }}
+                                </a>
+                            </td>
+                            <td>
+                                <i class="bi bi-geo-alt text-secondary me-1"></i>
+                                {{ element.emplacement|default:"—" }}
+                            </td>
+                            <td>
+                                {% if element.actif %}
+                                    <span class="status-pill status-normal">
+                                        <i class="bi bi-check-circle"></i>
+                                        Actif
+                                    </span>
+                                {% else %}
+                                    <span class="status-pill status-expired">
+                                        <i class="bi bi-slash-circle"></i>
+                                        Désactivé
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                        <!-- SENSOR INFORMATION -->
+                        {% elif type_element == 'capteurs' %}
+                            <td>
+                                <a href="{% url 'fiche' 'objets' element.objet.pk %}">
+                                    {{ element.objet.nom }}
+                                </a>
+                            </td>
+                            <td>
+                                {% if element.type_mesure == 'heart' %}
+                                    <span class="sensor-type sensor-heart">
+                                        <i class="bi bi-heart-pulse me-1"></i>
+                                        Rythme cardiaque
+                                    </span>
+                                {% elif element.type_mesure == 'body_temp' %}
+                                    <span class="sensor-type sensor-temperature">
+                                        <i class="bi bi-thermometer-half me-1"></i>
+                                        Température
+                                    </span>
+                                {% else %}
+                                    {{ element.get_type_mesure_display }}
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="threshold-warning">
+                                    {{ element.seuil_alerte }} {{ element.unite }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if element.seuil_critique != None %}
+                                    <span class="threshold-critical">
+                                        {{ element.seuil_critique }} {{ element.unite }}
+                                    </span>
+                                {% else %}
+                                    <span class="text-secondary small">Non configuré</span>
+                                {% endif %}
+                            </td>
+
+                        <!-- ACTUATOR INFORMATION -->
+                        {% elif type_element == 'actionneurs' %}
+                            <td>
+                                <a href="{% url 'fiche' 'objets' element.objet.pk %}">
+                                    {{ element.objet.nom }}
+                                </a>
+                            </td>
+                            <td>{{ element.get_type_action_display }}</td>
+                            <td>
+                                {% if element.etat %}
+                                    <span class="status-pill status-normal">
+                                        <i class="bi bi-power"></i>
+                                        Marche
+                                    </span>
+                                {% else %}
+                                    <span class="status-pill status-expired">
+                                        <i class="bi bi-power"></i>
+                                        Arrêt
+                                    </span>
+                                {% endif %}
+                            </td>
+                        {% endif %}
+
+                        <!-- RECORD ID -->
+                        <td>
+                            <span class="record-id">#{{ element.pk }}</span>
+                        </td>
+
+                        <!-- RECORD ACTIONS -->
+                        <td>
+                            <div class="d-flex justify-content-end gap-2">
+                                <a href="{% url 'fiche' type_element element.pk %}" class="btn btn-outline-primary btn-sm record-action" title="Consulter la fiche" aria-label="Consulter la fiche">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+
+                                <a href="{% url 'modifier' type_element element.pk %}" class="btn btn-outline-secondary btn-sm record-action" title="Modifier la fiche" aria-label="Modifier la fiche">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+
+                {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-5">
+                            <i class="bi bi-inbox fs-1 text-secondary"></i>
+
+                            {% if q %}
+                                <h3 class="mt-3 mb-2">Aucun résultat</h3>
+                                <p class="text-secondary">Aucune fiche ne correspond à votre recherche.</p>
+
+                                <a href="{% url 'liste' type_element %}" class="btn btn-outline-primary btn-sm">
+                                    <i class="bi bi-arrow-counterclockwise me-1"></i>
+                                    Réinitialiser la recherche
+                                </a>
+                            {% else %}
+                                <h3 class="mt-3 mb-2">Aucune fiche enregistrée</h3>
+                                <p class="text-secondary">Commencez par ajouter une nouvelle fiche.</p>
+
+                                <a href="{% url 'ajouter' type_element %}" class="btn btn-primary btn-sm">
+                                    <i class="bi bi-plus-lg me-1"></i>
+                                    Ajouter une fiche
+                                </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- PAGINATION -->
+    <div class="card-footer bg-white p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="text-secondary small">
+                {% if page.paginator.count %}
+                    Affichage de {{ page.start_index }} à {{ page.end_index }}
+                    sur {{ page.paginator.count }} résultat{{ page.paginator.count|pluralize }}
+                {% else %}
+                    Aucun résultat à afficher
+                {% endif %}
+            </div>
+
+            <nav aria-label="Pagination">
+                <ul class="pagination pagination-sm mb-0">
+
+                    <!-- FIRST PAGE -->
+                    {% if page.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?q={{ q|urlencode }}&amp;page=1" aria-label="Première page">
+                                <i class="bi bi-chevron-double-left"></i>
+                            </a>
+                        </li>
+
+                        <li class="page-item">
+                            <a class="page-link" href="?q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}" aria-label="Page précédente">
+                                <i class="bi bi-chevron-left"></i>
+                            </a>
+                        </li>
+                    {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link">
+                                <i class="bi bi-chevron-double-left"></i>
+                            </span>
+                        </li>
+
+                        <li class="page-item disabled">
+                            <span class="page-link">
+                                <i class="bi bi-chevron-left"></i>
+                            </span>
+                        </li>
+                    {% endif %}
+
+                    <!-- CURRENT PAGE -->
+                    <li class="page-item active" aria-current="page">
+                        <span class="page-link">
+                            {{ page.number }} / {{ page.paginator.num_pages }}
+                        </span>
+                    </li>
+
+                    <!-- LAST PAGE -->
+                    {% if page.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?q={{ q|urlencode }}&amp;page={{ page.next_page_number }}" aria-label="Page suivante">
+                                <i class="bi bi-chevron-right"></i>
+                            </a>
+                        </li>
+
+                        <li class="page-item">
+                            <a class="page-link" href="?q={{ q|urlencode }}&amp;page={{ page.paginator.num_pages }}" aria-label="Dernière page">
+                                <i class="bi bi-chevron-double-right"></i>
+                            </a>
+                        </li>
+                    {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link">
+                                <i class="bi bi-chevron-right"></i>
+                            </span>
+                        </li>
+
+                        <li class="page-item disabled">
+                            <span class="page-link">
+                                <i class="bi bi-chevron-double-right"></i>
+                            </span>
+                        </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
 {% endblock %}

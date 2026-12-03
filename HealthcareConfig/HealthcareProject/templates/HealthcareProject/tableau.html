@@ -1,23 +1,592 @@
 {% extends 'base.html' %}
+
+{% block title %}
+    Tableau de bord | HealthCare
+{% endblock %}
+
 {% block contenu %}
-<h2>Tableau de bord</h2>
-<p class="bilan">{{ nb_patients }} patients · {{ nb_objets }} objets · {{ nb_capteurs }} capteurs · {{ nb_actionneurs }} actionneurs</p>
-<p>Une alerte signifie que la dernière valeur dépasse strictement le seuil. Actualisez la page pour lire les nouvelles mesures.</p>
-<div class="tableau">
-    <table>
-        <thead><tr><th>Patient</th><th>Objet</th><th>Capteur</th><th>Dernière valeur</th><th>Date locale</th><th>État</th></tr></thead>
-        <tbody>
-            {% for ligne in lignes %}
-            <tr>
-                <td>{{ ligne.capteur.objet.patient.nom }}</td>
-                <td>{{ ligne.capteur.objet }}{% if not ligne.capteur.objet.actif %} (désactivé){% endif %}</td>
-                <td><a href="{% url 'fiche' 'capteurs' ligne.capteur.pk %}">{{ ligne.capteur.nom }}</a></td>
-                <td>{% if ligne.mesure %}{{ ligne.mesure.valeur }} {{ ligne.capteur.unite }}{% else %}Aucune mesure{% endif %}</td>
-                <td>{{ ligne.mesure.date|date:'d/m/Y H:i:s' }}</td>
-                <td>{% if not ligne.mesure %}En attente{% elif ligne.alerte %}<strong class="alerte">ALERTE</strong>{% else %}Normal{% endif %}</td>
-            </tr>
-            {% empty %}<tr><td colspan="5">Commencez par créer un objet, puis un capteur.</td></tr>{% endfor %}
-        </tbody>
-    </table>
+
+<!-- PAGE HEADING -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="mb-1">Tableau de bord</h2>
+        <p class="text-secondary mb-0">
+            Vue d'ensemble de vos patients et
+            dispositifs connectés.
+        </p>
+    </div>
+
+    <a href="{% url 'tableau' %}" class="btn btn-outline-primary">
+        <i class="bi bi-arrow-clockwise me-2"></i>
+        Actualiser
+    </a>
 </div>
+
+<!-- STATISTIC CARDS -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <a href="{% url 'liste' 'patients' %}" class="stat-card-link">
+            <div class="card stat-card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="stat-label">Patients</div>
+                            <div class="stat-value">{{ nb_patients }}</div>
+                        </div>
+                        <div class="stat-icon stat-blue">
+                            <i class="bi bi-people"></i>
+                        </div>
+                    </div>
+                    <div class="stat-footer">
+                        Patients enregistrés
+                        <i class="bi bi-arrow-right"></i>
+                    </div>
+                </div>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <a href="{% url 'liste' 'objets' %}" class="stat-card-link">
+            <div class="card stat-card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="stat-label">Objets connectés</div>
+                            <div class="stat-value">{{ nb_objets }}</div>
+                        </div>
+                        <div class="stat-icon stat-purple">
+                            <i class="bi bi-cpu"></i>
+                        </div>
+                    </div>
+                    <div class="stat-footer">
+                        Dispositifs enregistrés
+                        <i class="bi bi-arrow-right"></i>
+                    </div>
+                </div>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <a href="{% url 'liste' 'capteurs' %}" class="stat-card-link">
+            <div class="card stat-card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="stat-label">Capteurs</div>
+                            <div class="stat-value">{{ nb_capteurs }}</div>
+                        </div>
+                        <div class="stat-icon stat-cyan">
+                            <i class="bi bi-activity"></i>
+                        </div>
+                    </div>
+                    <div class="stat-footer">
+                        Capteurs enregistrés
+                        <i class="bi bi-arrow-right"></i>
+                    </div>
+                </div>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <a href="{% url 'liste' 'actionneurs' %}" class="stat-card-link">
+            <div class="card stat-card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="stat-label">Actionneurs</div>
+                            <div class="stat-value">{{ nb_actionneurs }}</div>
+                        </div>
+                        <div class="stat-icon stat-orange">
+                            <i class="bi bi-bell"></i>
+                        </div>
+                    </div>
+                    <div class="stat-footer">
+                        Actionneurs enregistrés
+                        <i class="bi bi-arrow-right"></i>
+                    </div>
+                </div>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- HISTORICAL MEASUREMENTS -->
+<div class="card dashboard-card mb-4">
+    <div class="card-header bg-white p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h3 class="mt-0 mb-1">
+                    <i class="bi bi-graph-up text-primary me-2"></i>
+                    Historique des mesures
+                </h3>
+                <p class="text-secondary small mb-0">Évolution des données enregistrées.</p>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <select id="history-patient" class="form-select" aria-label="Patient">
+                    {% for patient in patients %}
+                        <option value="{{ patient.pk }}">{{ patient.nom }}</option>
+                    {% empty %}
+                        <option value="">Aucun patient</option>
+                    {% endfor %}
+                </select>
+
+                <select id="history-period" class="form-select" aria-label="Période">
+                    <option value="1h">Dernière heure</option>
+                    <option value="24h">Dernières 24 heures</option>
+                    <option value="7d" selected>Derniers 7 jours</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="card-body p-4">
+        <div id="history-status" class="small text-secondary mb-3" role="status">
+            Chargement des mesures...
+        </div>
+
+        <div class="row g-4">
+
+            <!-- HEART RATE CHART -->
+            <div class="col-12 col-xl-6">
+                <div class="measurement-chart-card">
+                    <div class="d-flex align-items-center gap-3 mb-4">
+                        <div class="stat-icon stat-blue">
+                            <i class="bi bi-heart-pulse"></i>
+                        </div>
+                        <div>
+                            <h3 class="m-0">Rythme cardiaque</h3>
+                            <small class="text-secondary">Battements par minute</small>
+                        </div>
+                    </div>
+
+                    <div class="chart-container">
+                        <canvas id="heartChart"></canvas>
+                    </div>
+
+                    <p id="heart-empty" class="text-secondary text-center small mt-3 d-none">
+                        Aucune mesure cardiaque pour cette période.
+                    </p>
+                </div>
+            </div>
+
+            <!-- TEMPERATURE CHART -->
+            <div class="col-12 col-xl-6">
+                <div class="measurement-chart-card">
+                    <div class="d-flex align-items-center gap-3 mb-4">
+                        <div class="stat-icon stat-cyan">
+                            <i class="bi bi-thermometer-half"></i>
+                        </div>
+                        <div>
+                            <h3 class="m-0">Température corporelle</h3>
+                            <small class="text-secondary">Degrés Celsius</small>
+                        </div>
+                    </div>
+
+                    <div class="chart-container">
+                        <canvas id="temperatureChart"></canvas>
+                    </div>
+
+                    <p id="temperature-empty" class="text-secondary text-center small mt-3 d-none">
+                        Aucune mesure de température pour cette période.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- LATEST MEASUREMENTS -->
+<div class="card dashboard-card">
+    <div class="card-header bg-white p-4">
+        <div class="d-flex align-items-center justify-content-between gap-3">
+            <div>
+                <h3 class="mt-0 mb-1">
+                    <i class="bi bi-activity text-primary me-2"></i>
+                    Dernières mesures
+                </h3>
+                <p class="text-secondary small mb-0">État des capteurs de vos patients.</p>
+            </div>
+
+            <a href="{% url 'mesures' %}" class="btn btn-outline-primary btn-sm">
+                Historique
+                <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Patient</th>
+                    <th>Objet</th>
+                    <th>Capteur</th>
+                    <th>Dernière valeur</th>
+                    <th>Date locale</th>
+                    <th>État</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for ligne in lignes %}
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="patient-avatar">
+                                    <i class="bi bi-person"></i>
+                                </div>
+                                <span class="fw-semibold">{{ ligne.capteur.objet.patient.nom }}</span>
+                            </div>
+                        </td>
+                        <td>{{ ligne.capteur.objet.nom }}</td>
+                        <td>
+                            <a href="{% url 'fiche' 'capteurs' ligne.capteur.pk %}">
+                                {{ ligne.capteur.nom }}
+                            </a>
+                        </td>
+                        <td>
+                            {% if ligne.mesure %}
+                                <span class="fw-semibold">{{ ligne.mesure.valeur }}</span>
+                                <span class="text-secondary small">{{ ligne.capteur.unite }}</span>
+                            {% else %}
+                                <span class="text-secondary">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-secondary small">
+                            {% if ligne.mesure %}
+                                {{ ligne.mesure.date|date:'d/m/Y H:i:s' }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if ligne.etat == 'critical' %}
+                                <span class="status-pill status-critical">
+                                    <i class="bi bi-exclamation-octagon"></i>
+                                    Critique
+                                </span>
+                            {% elif ligne.etat == 'warning' %}
+                                <span class="status-pill status-warning">
+                                    <i class="bi bi-exclamation-triangle"></i>
+                                    Alerte
+                                </span>
+                            {% elif ligne.etat == 'expired' %}
+                                <span class="status-pill status-expired">
+                                    <i class="bi bi-clock-history"></i>
+                                    Expirée
+                                </span>
+                            {% elif ligne.etat == 'pending' %}
+                                <span class="status-pill status-pending">
+                                    <i class="bi bi-hourglass-split"></i>
+                                    En attente
+                                </span>
+                            {% elif ligne.etat == 'disabled' %}
+                                <span class="status-pill status-expired">
+                                    <i class="bi bi-slash-circle"></i>
+                                    Désactivé
+                                </span>
+                            {% else %}
+                                <span class="status-pill status-normal">
+                                    <i class="bi bi-check-circle"></i>
+                                    Normal
+                                </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center py-5">
+                            <i class="bi bi-inbox fs-1 text-secondary"></i>
+                            <p class="text-secondary mt-3">Aucun capteur enregistré.</p>
+                            <a href="{% url 'ajouter' 'capteurs' %}" class="btn btn-primary btn-sm">
+                                <i class="bi bi-plus-lg me-1"></i>
+                                Ajouter un capteur
+                            </a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let heartChart = null;
+    let temperatureChart = null;
+    let requestController = null;
+
+    const patientSelect = document.getElementById("history-patient");
+    const periodSelect = document.getElementById("history-period");
+    const historyStatus = document.getElementById("history-status");
+    const heartEmpty = document.getElementById("heart-empty");
+    const temperatureEmpty = document.getElementById("temperature-empty");
+    const historyUrl = "{% url 'patient_history' 0 %}";
+
+    function formatDate(timestamp) 
+    {
+        return new Date(timestamp).toLocaleString("fr-CA", {
+            day: "2-digit",
+            month: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit"
+        });
+    }
+
+
+    /*--- CREATE CHART DATASETS ---*/
+
+    function createDatasets(sensors, color, start, end) 
+    {
+        const datasets = [];
+        const colors = [color, "#7c3aed", "#059669", "#475569"];
+
+        sensors.forEach((sensor, index) => 
+        {
+            const sensorColor = colors[index % colors.length];
+            const points = sensor.mesures.map(mesure => ({x: new Date(mesure.date).getTime(), y: mesure.valeur}));
+
+            if(points.length === 0) return;
+
+            const sensorName = sensor.actif ? sensor.nom : sensor.nom + " (désactivé)";
+
+            datasets.push({
+                label: sensorName,
+                data: points,
+                borderColor: sensorColor,
+                backgroundColor: sensorColor + "15",
+                borderWidth: 2,
+                pointRadius: 3,
+                pointHoverRadius: 6,
+                tension: 0,
+                fill: false
+            });
+
+            datasets.push({
+                label: sensor.nom + " — Seuil d'alerte actuel",
+                data: [
+                    { x: start, y: sensor.seuil_alerte },
+                    { x: end, y: sensor.seuil_alerte }
+                ],
+                borderColor: "#d97706",
+                borderDash: [6, 5],
+                borderWidth: 1.5,
+                pointRadius: 0,
+                fill: false
+            });
+
+            if (sensor.seuil_critique !== null) 
+            {
+                datasets.push({
+                    label: sensor.nom + " — Seuil critique actuel",
+                    data: [
+                        { x: start, y: sensor.seuil_critique },
+                        { x: end, y: sensor.seuil_critique }
+                    ],
+                    borderColor: "#dc2626",
+                    borderDash: [6, 5],
+                    borderWidth: 1.5,
+                    pointRadius: 0,
+                    fill: false
+                });
+            }
+        });
+
+        return datasets;
+    }
+
+    function createChart(canvasId, datasets, unit, start, end) 
+    {
+        return new Chart(document.getElementById(canvasId), 
+        {
+            type: "line",
+
+            data: 
+            {
+                datasets: datasets
+            },
+
+            options: 
+            {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+
+                interaction: 
+                {
+                    mode: "nearest",
+                    intersect: false
+                },
+
+                plugins: 
+                {
+                    legend: 
+                    {
+                        position: "bottom",
+                        labels: 
+                        {
+                            usePointStyle: true,
+                            padding: 18,
+                            font: 
+                            {
+                                size: 11
+                            }
+                        }
+                    },
+
+                    tooltip: 
+                    {
+                        callbacks: 
+                        {
+                            title: function(items) {return formatDate(items[0].parsed.x);},
+                            label: function(context) {return context.dataset.label + ": " + context.parsed.y + " " + unit;}
+                        }
+                    }
+                },
+
+                scales: 
+                {
+                    x: 
+                    {
+                        type: "linear",
+                        min: start,
+                        max: end,
+
+                        ticks: 
+                        {
+                            maxTicksLimit: 6,
+                            callback: function(value) {return formatDate(value);}
+                        },
+
+                        grid: 
+                        {
+                            display: false
+                        }
+                    },
+
+                    y: 
+                    {
+                        title: 
+                        {
+                            display: true,
+                            text: unit
+                        },
+
+                        grid: 
+                        {
+                            color: "#e2e8f0"
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    function clearCharts() 
+    {
+        if (heartChart) 
+        {
+            heartChart.destroy();
+            heartChart = null;
+        }
+
+        if (temperatureChart) 
+        {
+            temperatureChart.destroy();
+            temperatureChart = null;
+        }
+
+        heartEmpty.classList.add("d-none");
+        temperatureEmpty.classList.add("d-none");
+    }
+
+    async function loadHistory() 
+    {
+        if (requestController) 
+        {
+            requestController.abort();
+        }
+
+        const controller = new AbortController();
+        requestController = controller;
+
+        const patientId = patientSelect.value;
+        const period = periodSelect.value;
+
+        clearCharts();
+
+        if (!patientId) 
+        {
+            historyStatus.textContent = "Aucun patient disponible.";
+            return;
+        }
+
+        historyStatus.textContent = "Chargement des mesures...";
+
+        try 
+        {
+            const url = historyUrl.replace("/0/", "/" + patientId + "/") + "?period=" + encodeURIComponent(period);
+
+            const response = await fetch(url, 
+            {
+                cache: "no-store",
+                signal: controller.signal,
+                headers: 
+                {
+                    "Accept": "application/json"
+                }
+            });
+
+            if (!response.ok) 
+            {
+                throw new Error("HTTP " + response.status);
+            }
+
+            const data = await response.json();
+
+            if (controller.signal.aborted) return;
+
+            const start = new Date(data.date_debut).getTime();
+            const end = new Date(data.date_fin).getTime();
+            const heartDatasets = createDatasets(data.historique.heart, "#2563eb", start, end);
+            const temperatureDatasets = createDatasets(data.historique.body_temp, "#0891b2", start, end);
+
+            heartChart = createChart("heartChart", heartDatasets, "BPM", start, end);
+            temperatureChart = createChart("temperatureChart", temperatureDatasets, "°C", start, end);
+
+            const heartCount = data.historique.heart.reduce((total, sensor) => total + sensor.mesures.length, 0);
+            const temperatureCount = data.historique.body_temp.reduce((total, sensor) => total + sensor.mesures.length, 0);
+
+            heartEmpty.classList.toggle("d-none", heartCount !== 0);
+            temperatureEmpty.classList.toggle("d-none", temperatureCount !== 0);
+
+            historyStatus.textContent = data.patient.nom + " — " +
+                heartCount + " mesure(s) cardiaque(s), " +
+                temperatureCount + " mesure(s) de température.";
+        } 
+        catch (error) 
+        {
+            if (error.name === "AbortError" || controller.signal.aborted) return;
+
+            clearCharts();
+
+            console.error("History loading error:", error);
+            historyStatus.textContent = "Impossible de charger les mesures.";
+        }
+    }
+
+    patientSelect.addEventListener("change", loadHistory);
+    periodSelect.addEventListener("change", loadHistory);
+
+    loadHistory();
+
+</script>
+
 {% endblock %}

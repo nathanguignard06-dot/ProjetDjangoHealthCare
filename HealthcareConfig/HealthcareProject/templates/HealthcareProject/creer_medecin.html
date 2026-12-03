@@ -1,24 +1,198 @@
-
 {% extends 'base.html' %}
+
+{% block title %}
+    Créer un compte médecin | HealthCare
+{% endblock %}
 
 {% block contenu %}
 
-<h2>Créer un compte médecin</h2>
-
-<form method="POST">
-    {% csrf_token %}
-
-    {{ form.as_p }}
-
-    <button type="submit">
-        Créer le compte
-    </button>
-</form>
-
-<br>
-
-<a href="{% url 'gestion_medecins' %}">
-    Retour à la gestion des médecins
+<!-- RETURN TO DOCTOR DIRECTORY -->
+<a href="{% url 'gestion_medecins' %}" class="detail-back-link mb-3">
+    <i class="bi bi-arrow-left me-2"></i>Retour à la gestion des médecins
 </a>
 
+<!-- PAGE HEADING -->
+<div class="mb-4">
+    <h2 class="mb-1">Créer un compte médecin</h2>
+    <p class="text-secondary mb-0">Enregistrement d'un nouveau médecin sur la plateforme.</p>
+</div>
+
+<!-- ACCOUNT CREATION FORM -->
+<div class="card form-page-card">
+    <div class="card-header bg-white p-4">
+        <div class="d-flex align-items-center gap-3">
+            <div class="stat-icon stat-blue">
+                <i class="bi bi-person-plus"></i>
+            </div>
+
+            <div>
+                <h3 class="mt-0 mb-1">Informations du compte</h3>
+                <p class="text-secondary small mb-0">
+                    Les champs marqués d'un <span class="text-danger">*</span> sont obligatoires.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <form method="post" class="m-0">
+        {% csrf_token %}
+
+        <div class="card-body p-4">
+
+            <!-- GLOBAL FORM ERRORS -->
+            {% if form.errors %}
+                <div class="alert alert-danger mb-4" role="alert">
+                    <div class="fw-semibold mb-1">
+                        <i class="bi bi-exclamation-circle me-2"></i>Impossible de créer le compte
+                    </div>
+
+                    <div class="small">Veuillez vérifier les informations saisies.</div>
+
+                    {% for error in form.non_field_errors %}
+                        <div class="small mt-2">{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <!-- ACCOUNT FIELDS -->
+            <div class="row g-4">
+                {% for field in form.visible_fields %}
+                    <div class="col-12 col-md-6">
+                        <label for="{{ field.id_for_label }}" class="form-label">
+                            {{ field.label }}
+
+                            {% if field.field.required %}
+                                <span class="required-field">*</span>
+                            {% endif %}
+                        </label>
+
+                        {% if field.widget_type == 'password' %}
+                            <div class="input-group password-input-group">
+                                {{ field }}
+
+                                <button type="button" class="btn btn-outline-secondary password-toggle" data-password-target="{{ field.id_for_label }}" aria-label="Afficher le mot de passe" aria-pressed="false">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
+                        {% else %}
+                            {{ field }}
+                        {% endif %}
+
+                        {% if field.help_text %}
+                            <div class="form-text">{{ field.help_text }}</div>
+                        {% endif %}
+
+                        {% for error in field.errors %}
+                            <div class="invalid-feedback d-block">
+                                <i class="bi bi-exclamation-circle me-1"></i>{{ error }}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            <!-- PASSWORD CONFIRMATION STATUS -->
+            <div id="password-match-status" class="small mt-3 d-none" role="status"></div>
+
+            <!-- PASSWORD INFORMATION -->
+            <div class="password-information mt-4">
+                <div class="d-flex align-items-start gap-3">
+                    <i class="bi bi-shield-lock fs-4"></i>
+
+                    <div>
+                        <div class="fw-semibold mb-2">Sécurité du mot de passe</div>
+                        <p class="small mb-2">Utilisez un mot de passe suffisamment long, unique et difficile à deviner.</p>
+
+                        <ul class="small mb-0 ps-3">
+                            <li>Évitez les mots de passe courants.</li>
+                            <li>Évitez les mots de passe uniquement numériques.</li>
+                            <li>Évitez les informations personnelles faciles à deviner.</li>
+                            <li>Les deux mots de passe doivent correspondre.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- FORM ACTIONS -->
+        <div class="card-footer bg-white p-4">
+            <div class="d-flex flex-wrap justify-content-end gap-2">
+                <a href="{% url 'gestion_medecins' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-x-lg me-2"></i>Annuler
+                </a>
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-person-check me-2"></i>Créer le compte
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- ACCOUNT INFORMATION -->
+<div class="form-page-information mt-3">
+    <i class="bi bi-info-circle me-2"></i>
+    Le médecin pourra se connecter à la plateforme avec le nom d'utilisateur et le mot de passe enregistrés.
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // PASSWORD VISIBILITY
+    document.querySelectorAll(".password-toggle").forEach(button =>
+    {
+        button.addEventListener("click", function()
+        {
+            const input = document.getElementById(this.dataset.passwordTarget);
+            const icon = this.querySelector("i");
+
+            if(!input) return;
+
+            const isHidden = input.type === "password";
+
+            input.type = isHidden ? "text" : "password";
+
+            icon.classList.toggle("bi-eye", !isHidden);
+            icon.classList.toggle("bi-eye-slash", isHidden);
+
+            this.setAttribute("aria-label", isHidden ? "Masquer le mot de passe" : "Afficher le mot de passe");
+            this.setAttribute("aria-pressed", String(isHidden));
+        });
+    });
+
+    // PASSWORD CONFIRMATION
+    const password = document.getElementById("id_password");
+    const confirmation = document.getElementById("id_password_confirmation");
+    const passwordStatus = document.getElementById("password-match-status");
+
+    function checkPasswords()
+    {
+        if(!password.value || !confirmation.value)
+        {
+            passwordStatus.className = "small mt-3 d-none";
+            passwordStatus.textContent = "";
+            return;
+        }
+
+        if(password.value === confirmation.value)
+        {
+            passwordStatus.className = "small mt-3 text-success";
+            passwordStatus.innerHTML = '<i class="bi bi-check-circle me-2"></i>Les mots de passe correspondent.';
+        }
+        else
+        {
+            passwordStatus.className = "small mt-3 text-danger";
+            passwordStatus.innerHTML = '<i class="bi bi-exclamation-circle me-2"></i>Les mots de passe ne correspondent pas.';
+        }
+    }
+
+    if(password && confirmation && passwordStatus)
+    {
+        password.addEventListener("input", checkPasswords);
+        confirmation.addEventListener("input", checkPasswords);
+
+        checkPasswords();
+    }
+</script>
 {% endblock %}

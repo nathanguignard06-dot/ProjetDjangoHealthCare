@@ -1,0 +1,400 @@
+{% extends 'base.html' %}
+
+{% block title %}
+    Surveillance | HealthCare
+{% endblock %}
+
+{% block contenu %}
+
+<!-- PAGE HEADING -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="mb-1">Surveillance des patients</h2>
+        <p class="text-secondary mb-0">Supervision des mesures en temps réel.</p>
+    </div>
+
+    <div id="connection-status" class="connection-status connection-pending" role="status">
+        <span class="connection-dot"></span>
+        <span id="connection-text">Connexion en cours...</span>
+    </div>
+</div>
+
+<!-- PATIENT SELECTION -->
+<div class="card surveillance-card mb-4">
+    <div class="card-header bg-white p-4">
+        <h3 class="mt-0 mb-1">
+            <i class="bi bi-person-check text-primary me-2"></i>
+            Sélection du patient
+        </h3>
+        <p class="text-secondary small mb-0">Médecin : {{ medecin.nom }}</p>
+    </div>
+
+    <div class="card-body p-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-12 col-lg-5">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="stat-icon stat-blue">
+                        <i class="bi bi-person"></i>
+                    </div>
+
+                    <div>
+                        <div class="text-secondary small">Patient sélectionné</div>
+                        {% if patient_selectionne %}
+                            <h3 class="mt-1 mb-1">{{ patient_selectionne.nom }}</h3>
+                            <span class="text-secondary">{{ patient_selectionne.agePatient }} ans</span>
+                        {% else %}
+                            <h3 class="mt-1 mb-0">Aucun patient</h3>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-7">
+                <form method="post" class="m-0">
+                    {% csrf_token %}
+                    <label for="patient_id" class="form-label fw-semibold">
+                        Patient à surveiller
+                    </label>
+
+                    <div class="d-flex flex-wrap gap-2">
+                        <select name="patient_id" id="patient_id" class="form-select flex-grow-1" required>
+                            <option value="">Sélectionner un patient</option>
+                            {% for patient in patients %}
+                                <option value="{{ patient.pk }}" {% if patient.pk == patient_selectionne.pk %}selected{% endif %}>
+                                    {{ patient.nom }} — {{ patient.agePatient }} ans
+                                </option>
+                            {% endfor %}
+                        </select>
+
+                        <button type="submit" class="btn btn-primary m-0">
+                            <i class="bi bi-check-lg me-1"></i>
+                            Confirmer
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- LIVE MONITORING SECTION -->
+<div id="monitoring-status">
+
+    <!-- CRITICAL ALERT -->
+    {% if critical_alert %}
+        <div class="critical-alert-card mb-4" role="alert">
+            <div class="d-flex align-items-center gap-3 mb-3">
+                <div class="critical-alert-icon">
+                    <i class="bi bi-exclamation-triangle-fill"></i>
+                </div>
+                <div>
+                    <h3 class="text-danger m-0">ALERTE CRITIQUE</h3>
+                    <small class="text-danger">Intervention prioritaire</small>
+                </div>
+            </div>
+
+            <div class="row g-3 align-items-center">
+                <div class="col-12 col-md-6">
+                    <div class="small text-danger">Patient concerné</div>
+                    <div class="critical-patient-name">{{ critical_alert.patient.nom }}</div>
+                </div>
+
+                <div class="col-12 col-md-6">
+                    <div class="small text-danger">
+                        {% if critical_alert.alerte.type == 'heart' %}
+                            Rythme cardiaque
+                        {% elif critical_alert.alerte.type == 'body_temp' %}
+                            Température corporelle
+                        {% else %}
+                            Mesure critique
+                        {% endif %}
+                    </div>
+
+                    <div class="critical-measurement">
+                        {{ critical_alert.alerte.valeur|floatformat:1 }}
+                        <span>{{ critical_alert.alerte.unite }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <hr>
+
+            <p class="mb-1">
+                <i class="bi bi-info-circle me-2"></i>
+                Ce patient devient temporairement prioritaire pour la surveillance.
+            </p>
+            <small>
+                Mesure enregistrée le {{ critical_alert.alerte.date|date:'d/m/Y à H:i:s' }}
+            </small>
+        </div>
+    {% endif %}
+
+    <!-- CURRENT MONITORING PATIENT -->
+    <div class="card surveillance-card mb-4">
+        <div class="card-body p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="stat-icon stat-blue">
+                        <i class="bi bi-display"></i>
+                    </div>
+
+                    <div>
+                        <div class="text-secondary small">Patient prioritaire pour l'écran OLED</div>
+                        {% if monitoring_patient %}
+                            <h3 class="mt-1 mb-1">{{ monitoring_patient.nom }}</h3>
+                            <span class="text-secondary small">{{ monitoring_patient.age }} ans</span>
+                        {% else %}
+                            <h3 class="mt-1 mb-0">Aucun patient à surveiller</h3>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if critical_alert %}
+                    <span class="status-pill status-critical">
+                        <i class="bi bi-exclamation-octagon"></i>
+                        Priorité critique
+                    </span>
+                {% elif monitoring_patient %}
+                    <span class="status-pill status-pending">
+                        <i class="bi bi-person-check"></i>
+                        Sélection manuelle
+                    </span>
+                {% else %}
+                    <span class="status-pill status-expired">
+                        <i class="bi bi-hourglass-split"></i>
+                        En attente
+                    </span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- LIVE MEASUREMENT CARDS -->
+    {% if monitoring_patient %}
+        <div class="row g-4 mb-4">
+            {% for mesure in monitoring_patient.mesures %}
+                <div class="col-12 col-md-6">
+                    <div class="card live-measurement-card h-100
+                        {% if not mesure.recent %}measurement-expired
+                        {% elif mesure.seuil_critique != None and mesure.valeur >= mesure.seuil_critique %}measurement-critical
+                        {% elif mesure.valeur > mesure.seuil_alerte %}measurement-warning
+                        {% endif %}">
+
+                        <div class="card-body p-4">
+                            <div class="d-flex align-items-center gap-3 mb-4">
+                                {% if mesure.type == 'heart' %}
+                                    <div class="stat-icon stat-blue">
+                                        <i class="bi bi-heart-pulse"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="m-0">Rythme cardiaque</h3>
+                                        <small class="text-secondary">Battements par minute</small>
+                                    </div>
+                                {% elif mesure.type == 'body_temp' %}
+                                    <div class="stat-icon stat-cyan">
+                                        <i class="bi bi-thermometer-half"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="m-0">Température corporelle</h3>
+                                        <small class="text-secondary">Degrés Celsius</small>
+                                    </div>
+                                {% else %}
+                                    <div class="stat-icon stat-blue">
+                                        <i class="bi bi-activity"></i>
+                                    </div>
+                                    <h3 class="m-0">{{ mesure.type }}</h3>
+                                {% endif %}
+                            </div>
+
+                            <!-- MEASUREMENT VALUE -->
+                            <div class="live-measurement-value">
+                                {{ mesure.valeur|floatformat:1 }}
+                                <span class="live-measurement-unit">{{ mesure.unite }}</span>
+                            </div>
+
+                            <!-- MEASUREMENT STATUS -->
+                            <div class="mt-3 mb-4">
+                                {% if not mesure.recent %}
+                                    <span class="status-pill status-expired">
+                                        <i class="bi bi-clock-history"></i>
+                                        Mesure expirée
+                                    </span>
+                                {% elif mesure.seuil_critique != None and mesure.valeur >= mesure.seuil_critique %}
+                                    <span class="status-pill status-critical">
+                                        <i class="bi bi-exclamation-octagon"></i>
+                                        Critique
+                                    </span>
+                                {% elif mesure.valeur > mesure.seuil_alerte %}
+                                    <span class="status-pill status-warning">
+                                        <i class="bi bi-exclamation-triangle"></i>
+                                        Alerte
+                                    </span>
+                                {% else %}
+                                    <span class="status-pill status-normal">
+                                        <i class="bi bi-check-circle"></i>
+                                        Sous le seuil d'alerte
+                                    </span>
+                                {% endif %}
+                            </div>
+
+                            <!-- THRESHOLDS -->
+                            <div class="measurement-thresholds">
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <span class="text-secondary small">
+                                        <i class="bi bi-exclamation-triangle text-warning me-2"></i>
+                                        Seuil d'alerte
+                                    </span>
+                                    <span class="fw-semibold">
+                                        {{ mesure.seuil_alerte }} {{ mesure.unite }}
+                                    </span>
+                                </div>
+
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="text-secondary small">
+                                        <i class="bi bi-exclamation-octagon text-danger me-2"></i>
+                                        Seuil critique
+                                    </span>
+                                    <span class="fw-semibold">
+                                        {% if mesure.seuil_critique != None %}
+                                            {{ mesure.seuil_critique }} {{ mesure.unite }}
+                                        {% else %}
+                                            Non configuré
+                                        {% endif %}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- LAST MEASUREMENT DATE -->
+                            <div class="measurement-timestamp mt-3">
+                                <i class="bi bi-clock me-1"></i>
+                                Dernière mesure : {{ mesure.date|date:'d/m/Y H:i:s' }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% empty %}
+                <div class="col-12">
+                    <div class="card surveillance-card">
+                        <div class="card-body text-center py-5">
+                            <i class="bi bi-broadcast fs-1 text-secondary"></i>
+                            <h3 class="mt-3 mb-2">Aucune mesure disponible</h3>
+                            <p class="text-secondary mb-0">En attente des données des capteurs.</p>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="card surveillance-card mb-4">
+            <div class="card-body text-center py-5">
+                <i class="bi bi-person-plus fs-1 text-secondary"></i>
+                <h3 class="mt-3 mb-2">Aucun patient sélectionné</h3>
+                <p class="text-secondary mb-0">Sélectionnez un patient pour commencer la surveillance.</p>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- REFRESH INFORMATION -->
+<div class="text-center text-secondary small">
+    <i class="bi bi-arrow-repeat me-1"></i>
+    Actualisation automatique toutes les 5 secondes.
+    <div id="last-update" class="mt-1">En attente de la première actualisation...</div>
+</div>
+
+{% endblock %}
+
+
+{% block extra_js %}
+
+<script>
+    let updating = false;
+
+    const connectionStatus = document.getElementById("connection-status");
+    const connectionText = document.getElementById("connection-text");
+    const lastUpdate = document.getElementById("last-update");
+    const monitoringStatus = document.getElementById("monitoring-status");
+
+    function setConnectionStatus(connected)
+    {
+        connectionStatus.classList.remove
+        (
+            "connection-pending",
+            "connection-active",
+            "connection-error"
+        );
+
+        if(connected)
+        {
+            connectionStatus.classList.add("connection-active");
+            connectionText.textContent = "Surveillance active";
+            monitoringStatus.classList.remove("monitoring-disconnected");
+        }
+        else
+        {
+            connectionStatus.classList.add("connection-error");
+            connectionText.textContent = "Connexion interrompue";
+            monitoringStatus.classList.add("monitoring-disconnected");
+        }
+    }
+
+    async function updateMonitoring()
+    {
+        if(updating) return;
+        updating = true;
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+
+        try
+        {
+            const response = await fetch("{% url 'surveillance' %}", 
+            {
+                cache: "no-store",
+                signal: controller.signal
+            });
+
+            if(!response.ok)
+            {
+                throw new Error("HTTP " + response.status);
+            }
+
+            const html = await response.text();
+            const parser = new DOMParser();
+            const newDocument = parser.parseFromString(html, "text/html");
+            const newStatus = newDocument.getElementById("monitoring-status");
+
+            if(!newStatus)
+            {
+                throw new Error("Monitoring section unavailable");
+            }
+
+            monitoringStatus.innerHTML = newStatus.innerHTML;
+
+            setConnectionStatus(true);
+
+            lastUpdate.textContent = "Dernière actualisation : " +
+                new Date().toLocaleTimeString("fr-CA");
+        }
+        catch(error)
+        {
+            console.error("Monitoring error:", error);
+
+            setConnectionStatus(false);
+
+            lastUpdate.textContent = "Données non actualisées — dernières valeurs reçues.";
+        }
+        finally
+        {
+            clearTimeout(timeout);
+            updating = false;
+        }
+    }
+
+    updateMonitoring();
+
+    setInterval(updateMonitoring, 5000);
+
+</script>
+
+{% endblock %}

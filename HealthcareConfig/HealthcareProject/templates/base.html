@@ -1,38 +1,206 @@
 {% load static %}
+
 <!doctype html>
 <html lang="fr">
-    <head>
+
+<head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Home Monitoring</title>
+
+    <title>
+        {% block title %}HealthCare Monitoring{% endblock %}
+    </title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'style.css' %}">
-    </head>
 
-    <body>
-        <header>
-            <h1>HealthCare Monitoring</h1>
-            <p>Supervision locale — données et commandes simulées</p>
-            {% if user.is_authenticated %}
-            <nav aria-label="Navigation principale">
-                <a href="{% url 'tableau' %}">Tableau de bord</a>
-                <a href="{% url 'liste' 'patients' %}">Patients</a>
-                <a href="{% url 'liste' 'objets' %}">Objets</a>
-                <a href="{% url 'liste' 'capteurs' %}">Capteurs</a>
-                <a href="{% url 'liste' 'actionneurs' %}">Actionneurs</a>
-                <a href="{% url 'mesures' %}">Mesures</a>
-                <a href="{% url 'journal' %}">Commandes</a>
-            </nav>
-                <form method="post" action="{% url 'logout' %}">
-                {% csrf_token %}
-                <span>Connecté : {{ user.username }}</span>
-                <button>Se déconnecter</button>
-            </form>
+    {% block extra_css %}{% endblock %}
+</head>
+
+<body>
+    {% if user.is_authenticated %}
+    <div class="app-layout">
+
+    <aside class="offcanvas-lg offcanvas-start sidebar" tabindex="-1" id="sidebar" aria-labelledby="sidebarTitle">
+        <div class="sidebar-brand">
+            <div class="brand-icon">
+                <i class="bi bi-heart-pulse"></i>
+            </div>
+            <div>
+                <div class="brand-title" id="sidebarTitle">HealthCare</div>
+                <div class="brand-subtitle">Monitoring</div>
+            </div>
+
+            <button type="button" class="btn-close btn-close-white d-lg-none ms-auto" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="Fermer"></button>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Navigation principale">
+            <div class="nav-section-title">Principal</div>
+            <a href="{% url 'tableau' %}" class="sidebar-link {% if request.resolver_match.url_name == 'tableau' %}active{% endif %}">
+                <i class="bi bi-grid-1x2"></i>
+                <span>Tableau de bord</span>
+            </a>
+
+            {% if user.medecin %}
+                <a href="{% url 'surveillance' %}" class="sidebar-link {% if request.resolver_match.url_name == 'surveillance' %}active{% endif %}">
+                    <i class="bi bi-activity"></i>
+                    <span>Surveillance</span>
+                </a>
             {% endif %}
-        </header>
+            <a href="{% url 'liste' 'patients' %}" class="sidebar-link {% if request.resolver_match.kwargs.type_element == 'patients' %}active{% endif %}">
+                <i class="bi bi-people"></i>
+                <span>Patients</span>
+            </a>
 
-        <main>
-            {% for message in messages %}<p role="status" class="message">{{ message }}</p>{% endfor %}
-            {% block contenu %}{% endblock %}
+            <div class="nav-section-title">Dispositifs</div>
+
+            <a href="{% url 'liste' 'objets' %}" class="sidebar-link {% if request.resolver_match.kwargs.type_element == 'objets' %}active{% endif %}">
+                <i class="bi bi-cpu"></i>
+                <span>Objets connectés</span>
+            </a>
+            <a href="{% url 'liste' 'capteurs' %}" class="sidebar-link {% if request.resolver_match.kwargs.type_element == 'capteurs' %}active{% endif %}">
+                <i class="bi bi-broadcast"></i>
+                <span>Capteurs</span>
+            </a>
+            <a href="{% url 'liste' 'actionneurs' %}" class="sidebar-link {% if request.resolver_match.kwargs.type_element == 'actionneurs' %}active{% endif %}">
+                <i class="bi bi-bell"></i>
+                <span>Actionneurs</span>
+            </a>
+
+            <div class="nav-section-title">Historique</div>
+
+            <a href="{% url 'mesures' %}" class="sidebar-link {% if request.resolver_match.url_name == 'mesures' %}active{% endif %}">
+                <i class="bi bi-graph-up"></i>
+                <span>Mesures</span>
+            </a>
+
+            <a href="{% url 'journal' %}" class="sidebar-link {% if request.resolver_match.url_name == 'journal' %}active{% endif %}">
+                <i class="bi bi-terminal"></i>
+                <span>Commandes</span>
+            </a>
+
+            {% if user.is_superuser %}
+                <div class="nav-section-title">Administration</div>
+
+                <a href="{% url 'gestion_medecins' %}" class="sidebar-link {% if request.resolver_match.url_name == 'gestion_medecins' or request.resolver_match.url_name == 'creer_medecin' %}active{% endif %}">
+                    <i class="bi bi-person-gear"></i>
+                    <span>Gestion des médecins</span>
+                </a>
+            {% endif %}
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="user-profile">
+                <div class="user-avatar">
+                    <i class="bi bi-person-circle"></i>
+                </div>
+                <div class="overflow-hidden">
+                    <div class="user-name text-truncate">{{ user.username }}</div>
+                    <div class="user-role">
+                        {% if user.is_superuser %}
+                            Administrateur
+                        {% elif user.medecin %}
+                            Médecin
+                        {% else %}
+                            Utilisateur
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn logout-btn w-100">
+                    <i class="bi bi-box-arrow-right me-2"></i>
+                    Se déconnecter
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <div class="main-wrapper">
+        <header class="topbar">
+            <div class="d-flex align-items-center gap-3">
+                <button class="btn btn-light d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="Ouvrir le menu">
+                    <i class="bi bi-list fs-4"></i>
+                </button>
+                <div>
+                    <div class="topbar-title">
+                        {% if user.is_superuser %}
+                            Espace administration
+                        {% elif user.medecin %}
+                            Espace médecin
+                        {% else %}
+                            Espace utilisateur
+                        {% endif %}
+                    </div>
+                    <div class="topbar-subtitle">Plateforme de supervision médicale</div>
+                </div>
+            </div>
+
+            <div class="d-none d-sm-flex align-items-center gap-2">
+                <i class="bi bi-person-circle fs-4 text-secondary"></i>
+                <span class="fw-semibold">{{ user.username }}</span>
+            </div>
+        </header>
+    {% else %}
+        <div class="auth-wrapper">
+            <div class="auth-brand">
+                <div class="brand-icon">
+                    <i class="bi bi-heart-pulse"></i>
+                </div>
+                <h1>HealthCare Monitoring</h1>
+                <p>Plateforme de supervision médicale</p>
+            </div>
+
+    {% endif %}
+
+        <main class="{% if user.is_authenticated %}main-content{% else %}auth-content{% endif %}">
+            {% for message in messages %}
+                <div class="alert
+                    {% if message.tags == 'error' %}
+                        alert-danger
+                    {% elif message.tags == 'success' %}
+                        alert-success
+                    {% elif message.tags == 'warning' %}
+                        alert-warning
+                    {% else %}
+                        alert-info
+                    {% endif %}
+                    alert-dismissible fade show"
+                    role="status">
+                    {{ message }}
+
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Fermer"></button>
+                </div>
+            {% endfor %}
+
+            <div class="page-content">
+                {% block contenu %}
+                {% endblock %}
+            </div>
         </main>
-    </body>
+
+        <footer class="app-footer">
+            <i class="bi bi-heart-pulse me-1"></i>
+            HealthCare Monitoring
+            &mdash; Supervision locale
+        </footer>
+
+    {% if user.is_authenticated %}
+    </div>
+</div>
+
+{% else %}
+</div>
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
+{% block extra_js %}
+{% endblock %}
+
+</body>
 </html>

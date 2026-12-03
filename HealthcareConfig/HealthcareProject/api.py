@@ -1,8 +1,8 @@
-
-from django.core.exceptions import ValidationError as ErreurDjango
-from django.db.models.deletion import ProtectedError
 from datetime import timedelta
 from django.utils import timezone
+from django.shortcuts import get_object_or_404
+from django.core.exceptions import ValidationError as ErreurDjango
+from django.db.models.deletion import ProtectedError
 
 from rest_framework import mixins, viewsets
 from rest_framework.views import APIView
@@ -18,7 +18,7 @@ from .models import Objet, Capteur, Actionneur, Mesure, Commande, Patient, Medec
 from .serializers import ObjetSerializer, CapteurSerializer, ActionneurSerializer, MesureSerializer, CommandeSerializer, PatientSerializer
 
 
-from .services import commander
+from .services import commander, get_monitoring_data
 
 
 class AccesMedecinMixin:
@@ -141,141 +141,23 @@ class PatientViewSet(AccesMedecinMixin, ReadOnlyModelViewSet):
 class MonitoringView(APIView):
     permission_classes = [IsAuthenticated]
 
-    # Ignore measurements older than 2 minutes
-    MESURE_MAX_AGE_SECONDS = 120
-
     def get_medecin(self):
         try:
             return Medecin.objects.get(utilisateur=self.request.user)
+
         except Medecin.DoesNotExist:
             return None
 
-    def get_patient_data(self, patient):
-        """
-        Retrieves the latest measurement of each sensor
-        belonging to a patient.
-        """
-
-        if patient is None:
-            return None
-
-        mesures = []
-
-        objets = patient.objets.filter(actif=True).prefetch_related('capteurs__mesures')
-
-        maintenant = timezone.now()
-
-        for objet in objets:
-            for capteur in objet.capteurs.all():
-
-                mesure = capteur.mesures.order_by('-date', '-id').first()
-
-                if mesure is None:
-                    continue
-
-                age_secondes = (maintenant - mesure.date).total_seconds()
-
-                mesures.append({
-                    'capteur_id': capteur.id,
-                    'type': capteur.type_mesure,
-                    'valeur': float(mesure.valeur),
-                    'unite': capteur.unite,
-                    'date': mesure.date,
-                    'seuil_alerte': float(capteur.seuil_alerte),
-                    'seuil_critique': (
-                        float(capteur.seuil_critique)
-                        if capteur.seuil_critique is not None else None
-                    ),
-                    'recent': (
-                        0 <= age_secondes <= self.MESURE_MAX_AGE_SECONDS
-                    )
-                })
-
-        return {
-            'id': patient.id,
-            'nom': patient.nom,
-            'age': patient.agePatient,
-            'mesures': mesures
-        }
-
     def get(self, request):
+
         medecin = self.get_medecin()
 
         if medecin is None:
             return Response({'error': 'Aucun médecin associé à cet utilisateur.'}, status=403)
 
-        # Retrieve the doctor's selected patient
-        patient_selectionne = medecin.patient_surveille
-
-        # Retrieve all patients belonging to this doctor
-        patients = Patient.objects.filter(medecin=medecin).prefetch_related('objets__capteurs__mesures')
-
-        patients_critiques = []
-
-        for patient in patients:
-
-            patient_data = self.get_patient_data(patient)
-
-            if patient_data is None:
-                continue
-
-            for mesure in patient_data['mesures']:
-
-                # Only recent measurements can trigger an override
-                if not mesure['recent']:
-                    continue
-
-                seuil = mesure['seuil_critique']
-
-                if seuil is None:
-                    continue
-
-                # Current configuration uses upper thresholds
-                if mesure['valeur'] >= seuil:
-
-                    patients_critiques.append({
-                        'patient': patient_data,
-                        'alerte': {
-                            'type': mesure['type'],
-                            'valeur': mesure['valeur'],
-                            'unite': mesure['unite'],
-                            'date': mesure['date']
-                        }
-                    })
-
-        # Select the most recently recorded critical measurement
-        patients_critiques.sort(
-            key=lambda item: (
-                item['alerte']['date'],
-                item['patient']['id']
-            ),
-            reverse=True
-        )
-
-        alerte_critique = (
-            patients_critiques[0]
-            if patients_critiques
-            else None
-        )
-
-        # Critical patient takes priority over selected patient
-        if alerte_critique is not None:
-            patient_prioritaire = alerte_critique['patient']
-        else:
-            patient_prioritaire = self.get_patient_data(
-                patient_selectionne
-            )
-
-        return Response({
-            'selected_patient': (self.get_patient_data(patient_selectionne)),
-            'critical_alert': alerte_critique,
-            'monitoring_patient': patient_prioritaire
-        })
+        return Response(get_monitoring_data(medecin))
 
     def post(self, request):
-        """
-        Allows the doctor to select a patient for monitoring.
-        """
 
         medecin = self.get_medecin()
 
@@ -289,6 +171,7 @@ class MonitoringView(APIView):
 
         try:
             patient = Patient.objects.get(id=patient_id, medecin=medecin)
+
         except (Patient.DoesNotExist, ValueError, TypeError):
             return Response({'error': 'Patient introuvable ou non autorisé.'}, status=404)
 
@@ -299,4 +182,61 @@ class MonitoringView(APIView):
             'message': 'Patient sélectionné pour surveillance.',
             'patient_id': patient.id,
             'patient_nom': patient.nom
+        })
+
+    # ==========================================
+# HISTORICAL PATIENT MEASUREMENTS
+# ==========================================
+
+class PatientHistoryView(APIView):
+    permission_classes = [IsAuthenticated]
+    TIME_RANGES = {
+        '1h': timedelta(hours=1),
+        '24h': timedelta(hours=24),
+        '7d': timedelta(days=7)
+    }
+
+    def get(self, request, patient_id):
+        patients = Patient.objects.all()
+        if not request.user.is_superuser:
+            patients = patients.filter(medecin__utilisateur=request.user)
+
+        patient = get_object_or_404(patients, pk=patient_id)
+        periode = request.query_params.get('period', '24h')
+        if periode not in self.TIME_RANGES:
+            return Response({'error': 'Période invalide. Utiliser 1h, 24h ou 7d.'}, status=400)
+
+        maintenant = timezone.now()
+        date_debut = (maintenant - self.TIME_RANGES[periode])
+        capteurs = Capteur.objects.filter(objet__patient=patient)
+        historique = {'heart': [], 'body_temp': []}
+        for capteur in capteurs:
+            mesures = Mesure.objects.filter(capteur=capteur, date__gte=date_debut, date__lte=maintenant).order_by('date', 'id')
+            donnees_capteur = {
+                'capteur_id': capteur.id,
+                'nom': capteur.nom,
+                'unite': capteur.unite,
+                'actif': capteur.objet.actif,
+                'seuil_alerte': float(capteur.seuil_alerte),
+                'seuil_critique': (float(capteur.seuil_critique)
+                    if capteur.seuil_critique is not None
+                    else None
+                ),
+                'mesures': [
+                    {
+                        'date': mesure.date,
+                        'valeur': float(mesure.valeur)
+                    }
+                    for mesure in mesures
+                ]
+            }
+
+            if capteur.type_mesure in historique:
+                historique[capteur.type_mesure].append(donnees_capteur)
+
+        return Response({'patient': {'id': patient.id, 'nom': patient.nom},
+            'period': periode,
+            'date_debut': date_debut,
+            'date_fin': maintenant,
+            'historique': historique
         })

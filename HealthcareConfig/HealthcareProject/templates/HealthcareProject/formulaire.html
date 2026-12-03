@@ -1,10 +1,132 @@
 {% extends 'base.html' %}
+
+{% block title %}
+    {{ titre }} | HealthCare
+{% endblock %}
+
 {% block contenu %}
-<h2>{{ titre }}</h2>
-<form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button>Enregistrer</button>
-</form>
-<p><a href="{{ retour }}">Annuler et revenir à la liste</a></p>
+
+<!-- RETURN TO LIST -->
+<a href="{{ retour }}" class="detail-back-link mb-3">
+    <i class="bi bi-arrow-left me-2"></i>Retour à la liste
+</a>
+<!-- PAGE HEADING -->
+<div class="mb-4">
+    <h2 class="mb-1">{{ titre }}</h2>
+    <p class="text-secondary mb-0">Renseignez les informations nécessaires à l'enregistrement.</p>
+</div>
+<!-- RECORD FORM -->
+<div class="card form-page-card">
+    <div class="card-header bg-white p-4">
+        <div class="d-flex align-items-center gap-3">
+            <div class="stat-icon stat-blue">
+                <i class="bi bi-clipboard-check"></i>
+            </div>
+
+            <div>
+                <h3 class="mt-0 mb-1">Informations de la fiche</h3>
+                <p class="text-secondary small mb-0">
+                    Les champs marqués d'un 
+                    <span class="text-danger">*</span> 
+                    sont obligatoires.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <form method="post" class="m-0">
+        {% csrf_token %}
+
+        <div class="card-body p-4">
+            <!-- GLOBAL FORM ERRORS -->
+            {% if form.errors %}
+                <div class="alert alert-danger mb-4" role="alert">
+                    <div class="fw-semibold mb-1">
+                        <i class="bi bi-exclamation-circle me-2"></i>Impossible d'enregistrer la fiche
+                    </div>
+                    <div class="small">Veuillez vérifier les informations saisies et corriger les erreurs.</div>
+                    {% for error in form.non_field_errors %}
+                        <div class="small mt-2">{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <!-- HIDDEN FIELDS -->
+            {% for hidden in form.hidden_fields %}
+                {{ hidden }}
+                {% for error in hidden.errors %}
+                    <div class="alert alert-danger">{{ error }}</div>
+                {% endfor %}
+            {% endfor %}
+
+            <!-- FORM FIELDS -->
+            <div class="row g-4">
+                {% for field in form.visible_fields %}
+                    <div class="col-12 {% if field.widget_type != 'textarea' and field.widget_type != 'checkbox' %}col-md-6{% endif %}">
+                        <!-- CHECKBOX FIELD -->
+                        {% if field.widget_type == 'checkbox' %}
+                            <div class="form-checkbox-panel">
+                                <div class="form-check form-switch m-0">
+                                    {{ field }}
+                                    <label for="{{ field.id_for_label }}" class="form-check-label fw-semibold">
+                                        {{ field.label }}
+                                    </label>
+                                </div>
+
+                                {% if field.help_text %}
+                                    <div class="form-text mt-2">{{ field.help_text }}</div>
+                                {% endif %}
+
+                                {% for error in field.errors %}
+                                    <div class="invalid-feedback d-block">
+                                        <i class="bi bi-exclamation-circle me-1"></i>{{ error }}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        <!-- STANDARD FIELD -->
+                        {% else %}
+                            <label for="{{ field.id_for_label }}" class="form-label">
+                                {{ field.label }}
+
+                                {% if field.field.required %}
+                                    <span class="required-field">*</span>
+                                {% endif %}
+                            </label>
+
+                            {{ field }}
+
+                            {% if field.help_text %}
+                                <div class="form-text">{{ field.help_text }}</div>
+                            {% endif %}
+
+                            {% for error in field.errors %}
+                                <div class="invalid-feedback d-block">
+                                    <i class="bi bi-exclamation-circle me-1"></i>{{ error }}
+                                </div>
+                            {% endfor %}
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+        <!-- FORM ACTIONS -->
+        <div class="card-footer bg-white p-4">
+            <div class="d-flex flex-wrap justify-content-end gap-2">
+                <a href="{{ retour }}" class="btn btn-outline-secondary">
+                    <i class="bi bi-x-lg me-2"></i>Annuler
+                </a>
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-lg me-2"></i>Enregistrer
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+<!-- FORM INFORMATION -->
+<div class="form-page-information mt-3">
+    <i class="bi bi-info-circle me-2"></i>
+    Les informations sont enregistrées après validation du formulaire.
+</div>
+
 {% endblock %}

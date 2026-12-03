@@ -1,37 +1,297 @@
 {% extends 'base.html' %}
+
+{% block title %}
+    Mesures | HealthCare
+{% endblock %}
+
 {% block contenu %}
-<h2>Mesures</h2>
-<h3>Ajouter une mesure simulée</h3>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>Ajouter la mesure</button></form>
-<h3>Historique</h3>
-<form method="get">
-    <label for="capteur">Filtrer par capteur</label>
-    <select id="capteur" name="capteur">
-        <option value="">Tous les capteurs</option>
-        {% for capteur in capteurs %}
-        <option value="{{ capteur.pk }}" {% if filtre == capteur.pk|stringformat:'s' %}selected{% endif %}>{{ capteur }}</option>
-        {% endfor %}
-    </select>
-    <button>Filtrer</button>
-</form>
-<div class="tableau">
-    <table>
-        <thead><tr><th>Capteur</th><th>Valeur</th><th>Date locale</th></tr></thead>
-        <tbody>{% for mesure in page %}
-            <tr>
-                <td>{{ mesure.capteur.nom }}</td>
-                <td>{{ mesure.valeur }} {{ mesure.capteur.unite }}</td>
-                <td>{{ mesure.date|date:'d/m/Y H:i:s' }}</td>
-            </tr>
-            {% empty %}
-            <tr>
-                <td colspan="3">Aucune mesure.</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+
+<!-- PAGE HEADING -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="mb-1">Mesures</h2>
+        <p class="text-secondary mb-0">Consultation et enregistrement des mesures des patients.</p>
+    </div>
+
+    <a href="{{ request.get_full_path }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-clockwise me-2"></i>Actualiser
+    </a>
 </div>
-<p>Page {{ page.number }} sur {{ page.paginator.num_pages }}.
-{% if page.has_previous %}<a href="?capteur={{ filtre|urlencode }}&amp;page={{ page.previous_page_number }}">Précédente</a>{% endif %}
-{% if page.has_next %}<a href="?capteur={{ filtre|urlencode }}&amp;page={{ page.next_page_number }}">Suivante</a>{% endif %}</p>
+
+<!-- MANUAL MEASUREMENT FORM -->
+<div class="card management-card form-page-card mb-4">
+    <div class="card-header bg-white p-4">
+        <div class="d-flex align-items-center gap-3">
+            <div class="stat-icon stat-blue">
+                <i class="bi bi-plus-circle"></i>
+            </div>
+            <div>
+                <h3 class="mt-0 mb-1">Ajouter une mesure simulée</h3>
+                <p class="text-secondary small mb-0">Enregistrement manuel d'une mesure dans la base de données.</p>
+            </div>
+        </div>
+    </div>
+
+    <form method="post" class="m-0">
+        {% csrf_token %}
+
+        <div class="card-body p-4">
+            {% if form.errors %}
+                <div class="alert alert-danger mb-4" role="alert">
+                    <div class="fw-semibold mb-1">
+                        <i class="bi bi-exclamation-circle me-2"></i>Impossible d'ajouter la mesure
+                    </div>
+                    <div class="small">Veuillez vérifier les informations saisies.</div>
+
+                    {% for error in form.non_field_errors %}
+                        <div class="small mt-2">{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="row g-4">
+                {% for field in form.visible_fields %}
+                    <div class="col-12 col-md-6">
+                        <label for="{{ field.id_for_label }}" class="form-label">
+                            {{ field.label }}
+                            {% if field.field.required %}
+                                <span class="required-field">*</span>
+                            {% endif %}
+                        </label>
+
+                        {{ field }}
+
+                        {% if field.help_text %}
+                            <div class="form-text">{{ field.help_text }}</div>
+                        {% endif %}
+
+                        {% for error in field.errors %}
+                            <div class="invalid-feedback d-block">
+                                <i class="bi bi-exclamation-circle me-1"></i>{{ error }}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card-footer bg-white p-3">
+            <div class="d-flex justify-content-end">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-plus-lg me-2"></i>Ajouter la mesure
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- MEASUREMENT HISTORY -->
+<div class="card management-card mb-4">
+    <div class="card-header bg-white p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h3 class="mt-0 mb-1">
+                    <i class="bi bi-graph-up text-primary me-2"></i>Historique des mesures
+                </h3>
+                <p class="text-secondary small mb-0">Consultation des mesures enregistrées.</p>
+            </div>
+
+            <span class="history-record-count">
+                <i class="bi bi-database me-1"></i>
+                {{ page.paginator.count }} mesure{{ page.paginator.count|pluralize }}
+            </span>
+        </div>
+    </div>
+
+    <!-- SENSOR FILTER -->
+    <div class="card-body border-bottom p-3">
+        <form method="get" class="m-0">
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-6 col-xl-4">
+                    <label for="capteur" class="form-label small fw-semibold">Filtrer par capteur</label>
+
+                    <select id="capteur" name="capteur" class="form-select">
+                        <option value="">Tous les capteurs</option>
+
+                        {% for capteur in capteurs %}
+                            <option value="{{ capteur.pk }}" {% if filtre == capteur.pk|stringformat:'s' %}selected{% endif %}>
+                                {{ capteur.nom }} - {{ capteur.objet.patient.nom }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-funnel me-2"></i>Filtrer
+                    </button>
+                </div>
+
+                {% if filtre %}
+                    <div class="col-auto">
+                        <a href="{% url 'mesures' %}" class="btn btn-outline-secondary">
+                            <i class="bi bi-x-lg me-2"></i>Réinitialiser
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    {% if filtre %}
+        <div class="history-filter-information">
+            <i class="bi bi-funnel-fill me-2"></i>
+            Un filtre par capteur est actuellement appliqué.
+        </div>
+    {% endif %}
+
+    <!-- MEASUREMENT TABLE -->
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 management-table">
+            <thead>
+                <tr>
+                    <th>Patient</th>
+                    <th>Capteur</th>
+                    <th>Type de mesure</th>
+                    <th>Valeur</th>
+                    <th>Date locale</th>
+                    <th>Identifiant</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for mesure in page %}
+                    <tr>
+                        <!-- PATIENT -->
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="record-icon record-blue">
+                                    <i class="bi bi-person"></i>
+                                </div>
+                                <a href="{% url 'fiche' 'patients' mesure.capteur.objet.patient.pk %}" class="record-name">
+                                    {{ mesure.capteur.objet.patient.nom }}
+                                </a>
+                            </div>
+                        </td>
+
+                        <!-- SENSOR -->
+                        <td>
+                            <a href="{% url 'fiche' 'capteurs' mesure.capteur.pk %}" class="record-name">
+                                {{ mesure.capteur.nom }}
+                            </a>
+                            <div class="text-secondary small">{{ mesure.capteur.objet.nom }}</div>
+                        </td>
+
+                        <!-- MEASUREMENT TYPE -->
+                        <td>
+                            {% if mesure.capteur.type_mesure == 'heart' %}
+                                <span class="sensor-type sensor-heart">
+                                    <i class="bi bi-heart-pulse me-1"></i>Rythme cardiaque
+                                </span>
+                            {% elif mesure.capteur.type_mesure == 'body_temp' %}
+                                <span class="sensor-type sensor-temperature">
+                                    <i class="bi bi-thermometer-half me-1"></i>Température
+                                </span>
+                            {% else %}
+                                {{ mesure.capteur.get_type_mesure_display }}
+                            {% endif %}
+                        </td>
+
+                        <!-- MEASUREMENT VALUE -->
+                        <td>
+                            <span class="history-measurement-value">
+                                {{ mesure.valeur|floatformat:"-2" }}
+                            </span>
+                            <span class="history-measurement-unit">
+                                {{ mesure.capteur.unite }}
+                            </span>
+                        </td>
+
+                        <!-- TIMESTAMP -->
+                        <td>
+                            <div class="history-date">
+                                <i class="bi bi-calendar3 me-1"></i>
+                                {{ mesure.date|date:'d/m/Y' }}
+                            </div>
+                            <div class="history-time">
+                                <i class="bi bi-clock me-1"></i>
+                                {{ mesure.date|date:'H:i:s' }}
+                            </div>
+                        </td>
+
+                        <!-- MEASUREMENT ID -->
+                        <td>
+                            <span class="record-id">#{{ mesure.pk }}</span>
+                        </td>
+                    </tr>
+
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center py-5">
+                            <i class="bi bi-graph-up fs-1 text-secondary"></i>
+                            <h3 class="mt-3 mb-2">Aucune mesure enregistrée</h3>
+
+                            {% if filtre %}
+                                <p class="text-secondary">Aucune mesure ne correspond au capteur sélectionné.</p>
+                                <a href="{% url 'mesures' %}" class="btn btn-outline-secondary btn-sm">
+                                    <i class="bi bi-x-lg me-2"></i>Réinitialiser le filtre
+                                </a>
+                            {% else %}
+                                <p class="text-secondary mb-0">Les mesures enregistrées apparaîtront ici.</p>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- PAGINATION -->
+    <div class="card-footer bg-white p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="text-secondary small">
+                {% if page.paginator.count %}
+                    Affichage de {{ page.start_index }} à {{ page.end_index }} sur {{ page.paginator.count }} mesures
+                {% else %}
+                    0 mesure enregistrée
+                {% endif %}
+            </div>
+
+            <nav aria-label="Pagination des mesures">
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?capteur={{ filtre|urlencode }}&amp;page=1" aria-label="Première page">
+                                <i class="bi bi-chevron-double-left"></i>
+                            </a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?capteur={{ filtre|urlencode }}&amp;page={{ page.previous_page_number }}" aria-label="Page précédente">
+                                <i class="bi bi-chevron-left"></i>
+                            </a>
+                        </li>
+                    {% endif %}
+
+                    <li class="page-item active" aria-current="page">
+                        <span class="page-link">{{ page.number }} / {{ page.paginator.num_pages }}</span>
+                    </li>
+
+                    {% if page.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?capteur={{ filtre|urlencode }}&amp;page={{ page.next_page_number }}" aria-label="Page suivante">
+                                <i class="bi bi-chevron-right"></i>
+                            </a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?capteur={{ filtre|urlencode }}&amp;page={{ page.paginator.num_pages }}" aria-label="Dernière page">
+                                <i class="bi bi-chevron-double-right"></i>
+                            </a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
 {% endblock %}

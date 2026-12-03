@@ -90,7 +90,7 @@ class CapteurSerializer(SerializerValide):
         model = Capteur
         fields = [
             'id', 'objet', 'nom', 'type_mesure',
-            'seuil_alerte', 'unite'
+            'seuil_alerte', 'seuil_critique', 'unite'
         ]
 
 

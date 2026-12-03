@@ -1,35 +1,494 @@
 {% extends 'base.html' %}
+
+{% block title %}
+    {{ element.nom }} | HealthCare
+{% endblock %}
+
 {% block contenu %}
-<h2>{{ element.nom }}</h2>
-<p>Identifiant : {{ element.pk }}</p>
+
+<!-- RETURN TO LIST -->
+<a href="{% url 'liste' type_element %}" class="detail-back-link mb-3">
+    <i class="bi bi-arrow-left me-2"></i>Retour à la liste
+</a>
+
+<!-- RECORD HEADER -->
+<div class="card detail-card mb-4">
+    <div class="card-body p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-3">
+                {% if type_element == 'patients' %}
+                    <div class="detail-icon record-blue">
+                        <i class="bi bi-person"></i>
+                    </div>
+                {% elif type_element == 'objets' %}
+                    <div class="detail-icon record-purple">
+                        <i class="bi bi-cpu"></i>
+                    </div>
+                {% elif type_element == 'capteurs' %}
+                    <div class="detail-icon record-cyan">
+                        <i class="bi bi-activity"></i>
+                    </div>
+                {% elif type_element == 'actionneurs' %}
+                    <div class="detail-icon record-orange">
+                        <i class="bi bi-bell"></i>
+                    </div>
+                {% endif %}
+
+                <div>
+                    <div class="text-secondary small">
+                        {% if type_element == 'patients' %}
+                            Fiche patient
+                        {% elif type_element == 'objets' %}
+                            Fiche objet intelligent
+                        {% elif type_element == 'capteurs' %}
+                            Fiche capteur
+                        {% elif type_element == 'actionneurs' %}
+                            Fiche actionneur
+                        {% endif %}
+                        · #{{ element.pk }}
+                    </div>
+
+                    <h2 class="mt-1 mb-1">{{ element.nom }}</h2>
+
+                    <div class="text-secondary small">
+                        {% if type_element == 'patients' %}
+                            {{ element.agePatient }} ans
+                        {% elif type_element == 'objets' %}
+                            {{ element.emplacement }}
+                        {% elif type_element == 'capteurs' %}
+                            {{ element.get_type_mesure_display }} · {{ element.unite }}
+                        {% elif type_element == 'actionneurs' %}
+                            {{ element.get_type_action_display }}
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <a href="{% url 'modifier' type_element element.pk %}" class="btn btn-primary">
+                <i class="bi bi-pencil me-2"></i>Modifier
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- PATIENT DETAILS -->
 {% if type_element == 'patients' %}
-    <p>Nom : {{ element.nom }}</p>
-    <p>Age : {{ element.agePatient }}</p>
-    <p>Numereau de téléphone : {{ element.numTelephone }}</p>
-    <p>{{ element.descriptionPatient|linebreaksbr }}</p>
-    {% elif type_element == 'objets' %}
-    <p>Emplacement : {{ element.emplacement }}</p>
-    <p>{{ element.description|linebreaksbr }}</p>
-    <p>Actif : {{ element.actif|yesno:'Oui,Non' }}</p>
-    <h3>Capteurs associés</h3>
-    <ul>{% for capteur in element.capteurs.all %}<li><a href="{% url 'fiche' 'capteurs' capteur.pk %}">{{ capteur }}</a></li>{% empty %}<li>Aucun capteur.</li>{% endfor %}</ul>
-    <h3>Actionneurs associés</h3>
-    <ul>{% for actionneur in element.actionneurs.all %}<li><a href="{% url 'fiche' 'actionneurs' actionneur.pk %}">{{ actionneur }}</a></li>{% empty %}<li>Aucun actionneur.</li>{% endfor %}</ul>
-    {% elif type_element == 'capteurs' %}
-    <p>Objet : {{ element.objet }} · Type : {{ element.get_type_mesure_display }}</p>
-    <p>Unité : {{ element.unite }} · Seuil d’alerte : {{ element.seuil_alerte }}</p>
-    <a href="{% url 'mesures' %}?capteur={{ element.pk }}">Voir les mesures de ce capteur</a>
-    {% else %}
-    <p>Objet : {{ element.objet }} · Type : {{ element.get_type_action_display }}</p>
-    <p>État simulé : <strong>{{ element.etat|yesno:'Marche,Arrêt' }}</strong></p>
-    <form method="post" action="{% url 'commande' element.pk %}">
-        {% csrf_token %}
-        <button name="etat" value="on">Marche</button>
-        <button name="etat" value="off">Arrêt</button>
-    </form>
-    <p>La commande change la simulation et crée une ligne au journal.</p>
+    <div class="card detail-card mb-4">
+        <div class="card-header bg-white p-4">
+            <h3 class="m-0">
+                <i class="bi bi-person-vcard text-primary me-2"></i>Informations personnelles
+            </h3>
+        </div>
+
+        <div class="card-body p-4">
+            <div class="row g-4">
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Nom complet</div>
+                    <div class="detail-value">{{ element.nom }}</div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Âge</div>
+                    <div class="detail-value">{{ element.agePatient }} ans</div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Numéro de téléphone</div>
+                    <div class="detail-value">{{ element.numTelephone|default:"Non renseigné" }}</div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Médecin responsable</div>
+                    <div class="detail-value">{{ element.medecin.nom }}</div>
+                </div>
+            </div>
+
+            <hr class="my-4">
+
+            <div class="detail-label mb-2">Description du patient</div>
+            <div class="detail-description">
+                {{ element.descriptionPatient|default:"Aucune description disponible."|linebreaksbr }}
+            </div>
+        </div>
+    </div>
+
+    <!-- ASSOCIATED DEVICES -->
+    <div class="card detail-card mb-4">
+        <div class="card-header bg-white p-4">
+            <h3 class="mt-0 mb-1">
+                <i class="bi bi-cpu text-primary me-2"></i>Objets intelligents associés
+            </h3>
+            <p class="text-secondary small mb-0">Dispositifs associés à ce patient.</p>
+        </div>
+
+        <div class="card-body p-3">
+            {% for objet in element.objets.all %}
+                <a href="{% url 'fiche' 'objets' objet.pk %}" class="related-record">
+                    <div class="record-icon record-purple">
+                        <i class="bi bi-cpu"></i>
+                    </div>
+
+                    <div class="flex-grow-1">
+                        <div class="related-record-name">{{ objet.nom }}</div>
+                        <div class="text-secondary small">{{ objet.emplacement }}</div>
+                    </div>
+
+                    {% if objet.actif %}
+                        <span class="status-pill status-normal">
+                            <i class="bi bi-check-circle"></i>Actif
+                        </span>
+                    {% else %}
+                        <span class="status-pill status-expired">
+                            <i class="bi bi-slash-circle"></i>Désactivé
+                        </span>
+                    {% endif %}
+
+                    <i class="bi bi-chevron-right text-secondary"></i>
+                </a>
+            {% empty %}
+                <div class="detail-empty">
+                    <i class="bi bi-cpu"></i>
+                    <p>Aucun objet intelligent associé.</p>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+
+<!-- CONNECTED DEVICE DETAILS -->
+{% elif type_element == 'objets' %}
+    <div class="card detail-card mb-4">
+        <div class="card-header bg-white p-4">
+            <h3 class="m-0">
+                <i class="bi bi-info-circle text-primary me-2"></i>Informations du dispositif
+            </h3>
+        </div>
+
+        <div class="card-body p-4">
+            <div class="row g-4">
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Patient associé</div>
+                    <div class="detail-value">
+                        <a href="{% url 'fiche' 'patients' element.patient.pk %}">{{ element.patient.nom }}</a>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Emplacement</div>
+                    <div class="detail-value">{{ element.emplacement }}</div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">État du dispositif</div>
+                    {% if element.actif %}
+                        <span class="status-pill status-normal">
+                            <i class="bi bi-check-circle"></i>Actif
+                        </span>
+                    {% else %}
+                        <span class="status-pill status-expired">
+                            <i class="bi bi-slash-circle"></i>Désactivé
+                        </span>
+                    {% endif %}
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Identifiant</div>
+                    <div class="detail-value">#{{ element.pk }}</div>
+                </div>
+            </div>
+
+            <hr class="my-4">
+
+            <div class="detail-label mb-2">Description du dispositif</div>
+            <div class="detail-description">
+                {{ element.description|default:"Aucune description disponible."|linebreaksbr }}
+            </div>
+        </div>
+    </div>
+
+    <!-- ASSOCIATED SENSORS AND ACTUATORS -->
+    <div class="row g-4 mb-4">
+        <div class="col-12 col-xl-6">
+            <div class="card detail-card h-100">
+                <div class="card-header bg-white p-4">
+                    <h3 class="mt-0 mb-1">
+                        <i class="bi bi-activity text-primary me-2"></i>Capteurs associés
+                    </h3>
+                    <p class="text-secondary small mb-0">Capteurs de ce dispositif.</p>
+                </div>
+
+                <div class="card-body p-3">
+                    {% for capteur in element.capteurs.all %}
+                        <a href="{% url 'fiche' 'capteurs' capteur.pk %}" class="related-record">
+                            <div class="record-icon record-cyan">
+                                {% if capteur.type_mesure == 'heart' %}
+                                    <i class="bi bi-heart-pulse"></i>
+                                {% elif capteur.type_mesure == 'body_temp' %}
+                                    <i class="bi bi-thermometer-half"></i>
+                                {% else %}
+                                    <i class="bi bi-activity"></i>
+                                {% endif %}
+                            </div>
+
+                            <div class="flex-grow-1">
+                                <div class="related-record-name">{{ capteur.nom }}</div>
+                                <div class="text-secondary small">{{ capteur.get_type_mesure_display }}</div>
+                            </div>
+
+                            <i class="bi bi-chevron-right text-secondary"></i>
+                        </a>
+                    {% empty %}
+                        <div class="detail-empty">
+                            <i class="bi bi-activity"></i>
+                            <p>Aucun capteur associé.</p>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-xl-6">
+            <div class="card detail-card h-100">
+                <div class="card-header bg-white p-4">
+                    <h3 class="mt-0 mb-1">
+                        <i class="bi bi-bell text-primary me-2"></i>Actionneurs associés
+                    </h3>
+                    <p class="text-secondary small mb-0">Actionneurs de ce dispositif.</p>
+                </div>
+
+                <div class="card-body p-3">
+                    {% for actionneur in element.actionneurs.all %}
+                        <a href="{% url 'fiche' 'actionneurs' actionneur.pk %}" class="related-record">
+                            <div class="record-icon record-orange">
+                                <i class="bi bi-bell"></i>
+                            </div>
+
+                            <div class="flex-grow-1">
+                                <div class="related-record-name">{{ actionneur.nom }}</div>
+                                <div class="text-secondary small">{{ actionneur.get_type_action_display }}</div>
+                            </div>
+
+                            {% if actionneur.etat %}
+                                <span class="status-pill status-normal">Marche</span>
+                            {% else %}
+                                <span class="status-pill status-expired">Arrêt</span>
+                            {% endif %}
+
+                            <i class="bi bi-chevron-right text-secondary"></i>
+                        </a>
+                    {% empty %}
+                        <div class="detail-empty">
+                            <i class="bi bi-bell"></i>
+                            <p>Aucun actionneur associé.</p>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+<!-- SENSOR DETAILS -->
+{% elif type_element == 'capteurs' %}
+
+    <!-- SENSOR THRESHOLDS -->
+    <div class="row g-4 mb-4">
+        <div class="col-12 col-md-6">
+            <div class="card detail-card threshold-card-warning h-100">
+                <div class="card-body p-4">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="stat-icon stat-orange">
+                            <i class="bi bi-exclamation-triangle"></i>
+                        </div>
+
+                        <div>
+                            <h3 class="m-0">Seuil d'alerte</h3>
+                            <small class="text-secondary">Limite d'avertissement configurée</small>
+                        </div>
+                    </div>
+
+                    <div class="threshold-detail-value threshold-warning">
+                        {{ element.seuil_alerte|floatformat:"-2" }}
+                        <span>{{ element.unite }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-6">
+            <div class="card detail-card threshold-card-critical h-100">
+                <div class="card-body p-4">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="stat-icon stat-red">
+                            <i class="bi bi-exclamation-octagon"></i>
+                        </div>
+
+                        <div>
+                            <h3 class="m-0">Seuil critique</h3>
+                            <small class="text-secondary">Limite de priorité critique</small>
+                        </div>
+                    </div>
+
+                    {% if element.seuil_critique != None %}
+                        <div class="threshold-detail-value threshold-critical">
+                            {{ element.seuil_critique|floatformat:"-2" }}
+                            <span>{{ element.unite }}</span>
+                        </div>
+                    {% else %}
+                        <div class="text-secondary fs-5 fw-semibold mt-3">
+                            Non configuré
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SENSOR INFORMATION -->
+    <div class="card detail-card mb-4">
+        <div class="card-header bg-white p-4">
+            <h3 class="m-0">
+                <i class="bi bi-info-circle text-primary me-2"></i>Informations du capteur
+            </h3>
+        </div>
+
+        <div class="card-body p-4">
+            <div class="row g-4">
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Objet connecté</div>
+                    <div class="detail-value">
+                        <a href="{% url 'fiche' 'objets' element.objet.pk %}">{{ element.objet.nom }}</a>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Patient associé</div>
+                    <div class="detail-value">
+                        <a href="{% url 'fiche' 'patients' element.objet.patient.pk %}">{{ element.objet.patient.nom }}</a>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Type de mesure</div>
+                    <div class="detail-value">{{ element.get_type_mesure_display }}</div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Unité de mesure</div>
+                    <div class="detail-value">{{ element.unite }}</div>
+                </div>
+            </div>
+
+            <hr class="my-4">
+
+            <a href="{% url 'mesures' %}?capteur={{ element.pk }}" class="btn btn-primary">
+                <i class="bi bi-graph-up me-2"></i>Voir l'historique des mesures
+            </a>
+        </div>
+    </div>
+
+<!-- ACTUATOR DETAILS -->
+{% elif type_element == 'actionneurs' %}
+    <div class="card detail-card mb-4">
+        <div class="card-header bg-white p-4">
+            <h3 class="m-0">
+                <i class="bi bi-info-circle text-primary me-2"></i>Informations de l'actionneur
+            </h3>
+        </div>
+
+        <div class="card-body p-4">
+            <div class="row g-4">
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Objet connecté</div>
+                    <div class="detail-value">
+                        <a href="{% url 'fiche' 'objets' element.objet.pk %}">{{ element.objet.nom }}</a>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Patient associé</div>
+                    <div class="detail-value">
+                        <a href="{% url 'fiche' 'patients' element.objet.patient.pk %}">{{ element.objet.patient.nom }}</a>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Type d'action</div>
+                    <div class="detail-value">{{ element.get_type_action_display }}</div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="detail-label">Identifiant</div>
+                    <div class="detail-value">#{{ element.pk }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ACTUATOR CONTROL -->
+    <div class="card detail-card mb-4">
+        <div class="card-header bg-white p-4">
+            <h3 class="mt-0 mb-1">
+                <i class="bi bi-sliders text-primary me-2"></i>Contrôle de l'actionneur
+            </h3>
+            <p class="text-secondary small mb-0">Gestion de l'état simulé de l'actionneur.</p>
+        </div>
+
+        <div class="card-body p-4">
+            <div class="actuator-state-panel mb-4">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="actuator-power-icon {% if element.etat %}actuator-on{% else %}actuator-off{% endif %}">
+                        <i class="bi bi-power"></i>
+                    </div>
+
+                    <div>
+                        <div class="text-secondary small">État enregistré</div>
+                        <div class="actuator-state-value {% if element.etat %}text-success{% else %}text-secondary{% endif %}">
+                            {{ element.etat|yesno:'Marche,Arrêt' }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {% if element.objet.actif %}
+                <form method="post" action="{% url 'commande' element.pk %}" class="m-0">
+                    {% csrf_token %}
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-6">
+                            <button type="submit" name="etat" value="on" class="btn btn-success actuator-command-btn w-100">
+                                <i class="bi bi-power me-2"></i>Mettre en marche
+                            </button>
+                        </div>
+
+                        <div class="col-12 col-sm-6">
+                            <button type="submit" name="etat" value="off" class="btn btn-outline-danger actuator-command-btn w-100">
+                                <i class="bi bi-stop-circle me-2"></i>Mettre à l'arrêt
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            {% else %}
+                <div class="alert alert-warning mb-0">
+                    <i class="bi bi-exclamation-triangle me-2"></i>
+                    L'objet associé est désactivé. Les commandes sont indisponibles.
+                </div>
+            {% endif %}
+
+            <div class="actuator-information mt-4">
+                <i class="bi bi-info-circle me-2"></i>
+                La commande modifie l'état simulé de l'actionneur et ajoute une entrée au journal des commandes.
+            </div>
+        </div>
+    </div>
 {% endif %}
-<p><a href="{% url 'modifier' type_element element.pk %}">Modifier</a> ·
-<a href="{% url 'supprimer' type_element element.pk %}">Supprimer</a> ·
-<a href="{% url 'liste' type_element %}">Retour à la liste</a></p>
+
+<!-- RECORD ACTIONS -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <a href="{% url 'liste' type_element %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-2"></i>Retour à la liste
+    </a>
+
+    <a href="{% url 'supprimer' type_element element.pk %}" class="btn btn-outline-danger">
+        <i class="bi bi-trash me-2"></i>Supprimer la fiche
+    </a>
+</div>
+
 {% endblock %}

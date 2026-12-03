@@ -1,11 +1,114 @@
 {% extends 'base.html' %}
+
+{% block title %}
+    Connexion | HealthCare
+{% endblock %}
+
 {% block contenu %}
-<h2>Connexion</h2>
-<p>Utilisez le compte créé dans le terminal. Les comptes de cet atelier partagent le même inventaire.</p>
-<form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <input type="hidden" name="next" value="{{ next }}">
-    <button>Se connecter</button>
-</form>
+
+<div class="login-card">
+    <!-- LOGIN HEADING -->
+    <div class="text-center mb-4">
+        <h2 class="mt-0 mb-2">Bienvenue</h2>
+        <p class="text-secondary small mb-0">Connectez-vous à votre espace de travail.</p>
+    </div>
+
+    <!-- AUTHENTICATION ERRORS -->
+    {% if form.errors %}
+        <div class="alert alert-danger mb-4" role="alert">
+            <div class="d-flex align-items-start gap-2">
+                <i class="bi bi-exclamation-circle"></i>
+                <div>
+                    <div class="fw-semibold mb-1">Échec de la connexion</div>
+                    {% for error in form.non_field_errors %}
+                        <div class="small">{{ error }}</div>
+                    {% endfor %}
+                    {% for field in form.visible_fields %}
+                        {% for error in field.errors %}
+                            <div class="small">{{ field.label }} : {{ error }}</div>
+                        {% endfor %}
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- LOGIN FORM -->
+    <form method="post" class="m-0">
+        {% csrf_token %}
+
+        <!-- USERNAME -->
+        <div class="mb-4">
+            <label for="{{ form.username.id_for_label }}" class="form-label">
+                Nom d'utilisateur
+            </label>
+            <div class="login-input-group">
+                <span class="login-input-icon">
+                    <i class="bi bi-person"></i>
+                </span>
+                {{ form.username }}
+            </div>
+        </div>
+
+        <!-- PASSWORD -->
+        <div class="mb-4">
+            <label for="{{ form.password.id_for_label }}" class="form-label">
+                Mot de passe
+            </label>
+            <div class="login-input-group">
+                <span class="login-input-icon">
+                    <i class="bi bi-lock"></i>
+                </span>
+                {{ form.password }}
+                <button type="button" id="login-password-toggle" class="login-password-toggle" aria-label="Afficher le mot de passe" aria-pressed="false">
+                    <i class="bi bi-eye"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- REDIRECTION -->
+        <input type="hidden" name="next" value="{{ next }}">
+
+        <!-- LOGIN BUTTON -->
+        <button type="submit" class="btn btn-primary login-submit-btn w-100">
+            <i class="bi bi-box-arrow-in-right me-2"></i>Se connecter
+        </button>
+    </form>
+
+    <!-- LOGIN INFORMATION -->
+    <div class="login-security-information">
+        <i class="bi bi-shield-check me-2"></i>
+        Accès réservé aux utilisateurs autorisés
+    </div>
+</div>
+
+<div class="login-help text-center mt-4">
+    <p class="small mb-0">Un problème de connexion ?</p>
+    <p class="small mb-0">Veuillez contacter votre administrateur.</p>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const loginPassword = document.getElementById("{{ form.password.id_for_label|escapejs }}");
+    const loginToggle = document.getElementById("login-password-toggle");
+
+    if(loginPassword && loginToggle)
+    {
+        loginToggle.addEventListener("click", function()
+        {
+            const icon = this.querySelector("i");
+            const isHidden = loginPassword.type === "password";
+
+            loginPassword.type = isHidden ? "text" : "password";
+
+            icon.classList.toggle("bi-eye", !isHidden);
+            icon.classList.toggle("bi-eye-slash", isHidden);
+
+            this.setAttribute("aria-label", isHidden ? "Masquer le mot de passe" : "Afficher le mot de passe");
+            this.setAttribute("aria-pressed", String(isHidden));
+        });
+    }
+</script>
 {% endblock %}
