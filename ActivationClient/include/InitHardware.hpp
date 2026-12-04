@@ -8,7 +8,7 @@ class InitHardware
 {
     public:
 
-        InitHardware(int pinSpeaker, Oled screen, int baud);
+        InitHardware(int pinSpeaker, Oled& screen, int baud);
 
         void begin();
         

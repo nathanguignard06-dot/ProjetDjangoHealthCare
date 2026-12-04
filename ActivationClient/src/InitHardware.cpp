@@ -1,6 +1,6 @@
 #include "InitHardware.hpp"
 
-InitHardware::InitHardware(int pinSpeaker, Oled screen, int baud) : SPEAKER_PIN(pinSpeaker), oled(screen), SERIAL_BAUD(baud) {}
+InitHardware::InitHardware(int pinSpeaker, Oled& screen, int baud) : SPEAKER_PIN(pinSpeaker), oled(screen), SERIAL_BAUD(baud) {}
 
 void InitHardware::begin()
 {

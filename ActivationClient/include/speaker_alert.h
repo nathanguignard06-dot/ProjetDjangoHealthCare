@@ -66,4 +66,22 @@ int criticalDurations[] = {
     8, 8, 8, 8
 };
 
+// Expired critical measurement alarm
+int staleCriticalAlarm[] = {
+    NOTE_C6, NOTE_C5, NOTE_C6
+};
+
+int staleCriticalDurations[] = {
+    4, 4, 4
+};
+
+// Connection or measurement fault alarm
+int faultAlarm[] = {
+    NOTE_C4, NOTE_C4
+};
+
+int faultDurations[] = {
+    4, 4
+};
+
 #endif

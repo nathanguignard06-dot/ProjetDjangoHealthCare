@@ -6,8 +6,8 @@
 #include <DallasTemperature.h>
 #include "secrets.h"
 
-#define HEART_PIN 33
-#define ONE_WIRE_BUS 25
+#define HEART_PIN 34
+#define ONE_WIRE_BUS 27
 
 /*--- WIFI CREDENTIALS ---*/
 const char* ssid = SSID;
@@ -191,6 +191,13 @@ void setup()
     Serial.println(WiFi.localIP());
 
     ds18b20.begin();
+
+    Serial.print("[DS18B20] Sensors detected: ");
+    Serial.println(ds18b20.getDeviceCount());
+
+    Serial.print("[DS18B20] Parasite power mode: ");
+    Serial.println(ds18b20.isParasitePowerMode() ? "YES" : "NO");
+
     pinMode(HEART_PIN, INPUT);
 }
 
@@ -232,10 +239,10 @@ void loop()
             // JSON creation
             JsonDocument docTemp, docHeart;
 
-            docTemp["capteur"]  = 2;
+            docTemp["capteur"]  = 8;
             docTemp["valeur"]   = temp;
 
-            docHeart["capteur"] = 1;
+            docHeart["capteur"] = 7;
             docHeart["valeur"]  = rate;
 
             // JSON serialization

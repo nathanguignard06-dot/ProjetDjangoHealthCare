@@ -85,22 +85,15 @@ def get_monitoring_data(medecin):
     """
 
     patients = Patient.objects.filter(medecin=medecin)
-
     patients_critiques = []
+    patients_critiques_expires = []
     donnees_patients = {}
 
     # Evaluate all patients belonging to the doctor
     for patient in patients:
-
         patient_data = get_patient_data(patient)
         donnees_patients[patient.id] = patient_data
-
         for mesure in patient_data['mesures']:
-
-            # Ignore outdated measurements
-            if not mesure['recent']:
-                continue
-
             seuil = mesure['seuil_critique']
 
             if seuil is None:
@@ -108,42 +101,75 @@ def get_monitoring_data(medecin):
 
             # Detect critical measurements
             if mesure['valeur'] >= seuil:
-
-                patients_critiques.append({
+                alerte = {
                     'patient': patient_data,
                     'alerte': {
+                        'capteur_id': mesure['capteur_id'],
                         'type': mesure['type'],
                         'valeur': mesure['valeur'],
                         'unite': mesure['unite'],
-                        'date': mesure['date']
+                        'date': mesure['date'],
+                        'recent': mesure['recent']
                     }
-                })
+                }
 
-    # Prioritize the most recent critical measurement
-    patients_critiques.sort(
-        key=lambda item: (
-            item['alerte']['date'],
-            item['patient']['id']
-        ),
-        reverse=True
-    )
+                if mesure['recent']:
+                    patients_critiques.append(alerte)
+                else:
+                    patients_critiques_expires.append(alerte)
 
+    # Prioritize the most recent critical measurements
+    patients_critiques.sort(key=lambda item: (item['alerte']['date'], item['patient']['id']), reverse=True)
+    patients_critiques_expires.sort(key=lambda item: (item['alerte']['date'], item['patient']['id']), reverse=True)
     alerte_critique = (
         patients_critiques[0]
         if patients_critiques
         else None
     )
 
+    alerte_critique_expiree = (
+        patients_critiques_expires[0]
+        if patients_critiques_expires
+        else None
+    )
+
     patient_selectionne = donnees_patients.get(medecin.patient_surveille_id)
 
-    # Determine which patient should be displayed
+    # Determine monitoring priority and state
     if alerte_critique is not None:
         patient_prioritaire = alerte_critique['patient']
+        monitoring_state = 'CRITICAL'
+    elif alerte_critique_expiree is not None:
+        patient_prioritaire = alerte_critique_expiree['patient']
+        monitoring_state = 'STALE_CRITICAL'
     else:
         patient_prioritaire = patient_selectionne
+        if patient_prioritaire is None:
+            monitoring_state = 'NO_PATIENT'
+        else:
+            mesures_recentes = [
+                mesure for mesure in patient_prioritaire['mesures']
+                if mesure['recent']
+            ]
+
+            capteurs_recents = {mesure['capteur_id'] for mesure in mesures_recentes}
+            capteurs_requis = {
+                capteur.id
+                for objet in patients.get(pk=patient_prioritaire['id']).objets.filter(actif=True).prefetch_related('capteurs')
+                for capteur in objet.capteurs.all()
+            }
+
+            if any(mesure['valeur'] >= mesure['seuil_alerte'] for mesure in mesures_recentes):
+                monitoring_state = 'WARNING'
+            elif not capteurs_requis or not capteurs_requis.issubset(capteurs_recents):
+                monitoring_state = 'DATA_UNAVAILABLE'
+            else:
+                monitoring_state = 'NORMAL'
 
     return {
         'selected_patient': patient_selectionne,
         'critical_alert': alerte_critique,
-        'monitoring_patient': patient_prioritaire
+        'stale_critical_alert': alerte_critique_expiree,
+        'monitoring_patient': patient_prioritaire,
+        'monitoring_state': monitoring_state
     }
